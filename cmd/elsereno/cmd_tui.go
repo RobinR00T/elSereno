@@ -70,8 +70,13 @@ v2.53+ replay controls (only when --replay is set):
   [        halve playback rate (uncapped → 1.0/s)
   ]        double playback rate (no-op when uncapped)
 Audit pane shows live "(replay: paused)" / "(replay rate:
-N.NN/s)" feedback.`,
+N.NN/s)" feedback.
+
+` + tuiPaceHelp,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := resolveTUIPacing(cmd, &args); err != nil {
+				return err
+			}
 			mode, feed, err := pickFeed(cmd.Context(), args)
 			if err != nil {
 				// An error that carries its exit code (the --scope
@@ -127,6 +132,7 @@ func registerTUIFlags(cmd *cobra.Command, args *pickFeedArgs) {
 		"scope.yaml for --input: targets outside its ranges and ports are not probed, and banner must be in its protocols if it lists any (elsereno-scope(5))")
 	cmd.Flags().Float64Var(&args.rate, "rate", 0,
 		"v1.43+: slow-motion playback rate in events per second (only meaningful for --replay or --feed -; 0 = as fast as possible). Useful for demos where a long capture should pace itself for the audience.")
+	addPacingFlags(cmd, &args.pacingFlags)
 }
 
 // pickFeedArgs bundles the CLI flags pickFeed consumes so its
@@ -143,6 +149,10 @@ type pickFeedArgs struct {
 	recordPath   string  // v1.41+
 	rate         float64 // v1.43+
 	scopePath    string  // --input only (PITF-095)
+	// pacingFlags and pace: the --input scan's pace, resolved as in
+	// scan (--profile, --inter-probe-delay, --max-conns-per-host).
+	pacingFlags pacingFlags
+	pace        pacing
 }
 
 // openRecordSink resolves --record to a tui.RunOpts struct.
@@ -217,6 +227,10 @@ func pickFeed(ctx context.Context, a pickFeedArgs) (tui.Mode, tui.Feed, error) {
 		feed, err := buildInteractiveFeed(ctx, a.inputKind, a.defaultPort, a.apiCredsFile, a.scopePath)
 		if err != nil {
 			return "", nil, err
+		}
+		if it, ok := feed.(feeds.Interactive); ok {
+			it.Options = tuiScanOptions(a.pace)
+			feed = it
 		}
 		return tui.ModeInteractive, feed, nil
 	}

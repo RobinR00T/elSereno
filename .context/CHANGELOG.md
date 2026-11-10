@@ -1,13 +1,14 @@
 ---
 phase: any
 status: living
-last-updated: 2026-11-08
+last-updated: 2026-11-10
 ---
 
 # Context changelog
 
 One-liner per significant change to `.context/` or the codebase.
 
+- 2026-11-10: **ritmo unificado en todas las entradas** (PITF-115): `scanner.ResolvePace` puro; `serve` comparte un `HostPacer` y un limitador entre todos sus jobs (antes, dos jobs a la vez sumaban su tope por host contra un PLC); `serve` y `tui --input` toman `--profile`, `--inter-probe-delay` y `--max-conns-per-host`; negativos salen 64 (`scan --retries -1` daba pánico en v2.64.0); `scanner.HostKey`; TODO-vNext sin el mapeo ATT&CK/62443 ya hecho. INSTALL.md unchanged.
 - 2026-11-08: **v2.64.0 publicada** por el workflow de release (45 assets): cosign verify-blob de `checksums.txt`, SHA-256 de tar.gz y deb, `gh attestation verify`, `cosign verify` de la imagen GHCR, pull anónimo y `version` dentro del contenedor (commit ec37f53) correctos. INSTALL.md, TODO.md, MANUAL y _quickref pasan a v2.64.0; las menciones "desde v2.63.2" se quedan. INSTALL.md cambiado (versión de los ejemplos), sin cambios de flujo.
 - 2026-11-08: **v2.64.0 preparada**: CHANGELOG `[2.64.0] - 2026-11-08`, snapshot `v2.64.0-ot-exposure-standards-pacing.md`, OpenAPI sin cambios, STATE en ciclo cerrado. INSTALL.md y TODO.md siguen en v2.63.2 hasta que la release esté publicada y verificada (PITF-101).
 - 2026-11-07: **NIST CSF 2.0 + DOE/INL CIE en `internal/standards`** (a raíz del post de DOE CESER del 6-11-2026 sobre la SP 800-82r4 IPD): `csf2.go` (PR.AA-03/05, PR.DS-02, PR.PS-01, PR.IR-01, texto verificado contra CSWP 29) y `cie.go` (principios 1, 2, 3, 4, 5, 7 del CIE Implementation Guide v1.0; TriStation con Consequence-Focused Design primero); `standards --standard csf2|cie`; tests que fijan IDs y nombres; docs `docs/standards/nist-csf-2.0.md` y `doe-cie.md`, EXAMPLES/MANUAL/README/cheatsheet/tristation con salida real. Nota en `.context/research/nist-ceser-cie-linkedin-2026-11-07.md`. INSTALL.md sin cambios.

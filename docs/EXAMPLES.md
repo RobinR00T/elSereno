@@ -3,7 +3,8 @@
 Una receta por feature, con el comando y la salida que da de verdad. Toda
 la salida de esta página sale de `examples/run-examples.sh`, ejecutado el
 18-10-2026 en macOS arm64 con el binario de `main` (las recetas `scan`,
-`scan-pacing` y `discover`, el 21-10-2026, con los perfiles de ritmo). Las rutas del
+`scan-pacing` y `discover`, el 21-10-2026, con los perfiles de ritmo; la
+receta `serve`, el 10-11-2026, con el ritmo compartido de los jobs). Las rutas del
 laboratorio se acortan a `<lab>`; las horas, los IDs, las sales y el
 tamaño del vault cambian en cada ejecución.
 
@@ -311,7 +312,8 @@ scan complete: 4 findings (from 3 targets, 4 probes across 2 plugins)
 (took 15s)
 ```
 
-Los tres targets son el mismo host (127.0.0.1), así que las cuatro
+`serve` y `tui --input` toman los mismos flags (receta `serve`, más
+abajo). Los tres targets son el mismo host (127.0.0.1), así que las cuatro
 sondas van una detrás de otra con al menos 1 s entre ellas; el resto
 del tiempo es la espera de `banner` a que el servicio hable. `fragile`
 deja 10 s; `--inter-probe-delay` y `--max-conns-per-host` afinan sin
@@ -753,10 +755,18 @@ elsereno serve --scan-store=memory --addr 127.0.0.1:18787 --vault-passphrase-fil
 
 ```text
 elsereno serve: scan-store=memory; pool=2 (jobs lost on restart)
+elsereno serve: scan jobs: pacing normal: 10 in flight, 1 per host, no pause between probes to a host, no overall rate cap, 2 retries (per-host slots, pause and rate shared by every job of this process)
 elsereno serve: listening on 127.0.0.1:18787
 elsereno serve: auth in DEV mode (X-Operator header; no OIDC)
 elsereno serve: rate limits per IP 100/min (loopback exempt), per token 300/min
 ```
+
+La línea `scan jobs` (desde el 10-11-2026) dice a qué ritmo corren los
+scans del dashboard, de la API y de los horarios: los mismos perfiles y
+flags que `scan` (`--profile`, `--inter-probe-delay`,
+`--max-conns-per-host`), con un único tope por host para todos los jobs
+del proceso. Dos jobs a la vez contra el mismo PLC no le abren dos
+conexiones.
 
 Abre `http://127.0.0.1:18787` en el navegador para el dashboard. Con
 `--scan-store=memory` los scans se pierden al parar. Para escuchar fuera

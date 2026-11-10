@@ -49,17 +49,19 @@ import (
 // do" intuition. Operators who want unique targets can derive
 // it from Job.Input.
 type defaultScanRunner struct {
-	// concurrency caps the scanner's MaxConcurrentTargets per
-	// plugin run. Zero → 100. Each plugin gets its own
-	// scanner.Scanner; the cap is per-plugin, not global, so a
-	// 5-plugin job at concurrency=100 has up to 500 in-flight
-	// dials. Operators tune via --scan-pool indirectly (worker
-	// pool concurrency × per-plugin cap = ceiling).
+	// sopts, when set (serve builds it with newServeScanRunner), is
+	// the scanner configuration every plugin run of every job uses:
+	// the pace resolved from serve's --profile flags and the config,
+	// with ONE HostPacer and ONE rate limiter for the whole process.
+	// Jobs run concurrently (--scan-pool), so without a shared pacer
+	// N jobs against one PLC put N times the per-host cap on it.
+	sopts *scanner.Options
+	// concurrency and perHost are the fallback when sopts is nil
+	// (tests): a per-plugin-run budget with no pause and no retries,
+	// the pace dashboard scans had before 2026-11-10. Zero
+	// concurrency means 100.
 	concurrency int
-	// perHost caps the probes in flight against one host (the
-	// config's scanner.max_concurrent_per_host); zero means no cap.
-	// serve passes the config's values, as scan does (PITF-094).
-	perHost int
+	perHost     int
 	// scope, when non-nil, is the same scope.yaml guardrail the CLI
 	// applies: targets it rejects are dropped before any dial. A nil
 	// scope is a pass-through (no --scope was set on serve). Without
@@ -141,7 +143,7 @@ func (r *defaultScanRunner) Run(ctx context.Context, job scanorch.Job, report sc
 		// No run is opened for a job with nothing to probe.
 		return stats, nil, ErrRunnerNoMatchingPlugins
 	}
-	state := newRunState(r.concurrency, r.perHost, len(targets))
+	state := r.newState(len(targets))
 	// runErr stays set until Run reaches its end, so a panic closes
 	// the run as error rather than completed.
 	runErr := errRunAborted
@@ -241,8 +243,8 @@ func anyPluginMatches(plugins []core.Plugin, targets []core.Target) bool {
 // counters + per-plugin findings map. Extracted to keep
 // defaultScanRunner.Run under the funlen 60-line ceiling.
 type runState struct {
-	concurrency    int
-	perHost        int
+	// sopts configures every scanner this run creates.
+	sopts          scanner.Options
 	targetsTotal   int
 	panics         atomic.Int64
 	findingsCount  atomic.Int64
@@ -324,13 +326,22 @@ func (s *runState) recording(probe scanner.Probe, cancel context.CancelFunc) sca
 	}
 }
 
+// newState is the state of one job's run, with the runner's shared
+// scanner options when it has them.
+func (r *defaultScanRunner) newState(targetsTotal int) *runState {
+	s := newRunState(r.concurrency, r.perHost, targetsTotal)
+	if r.sopts != nil {
+		s.sopts = *r.sopts
+	}
+	return s
+}
+
 func newRunState(concurrency, perHost, targetsTotal int) *runState {
 	if concurrency <= 0 {
 		concurrency = 100
 	}
 	return &runState{
-		concurrency:  concurrency,
-		perHost:      perHost,
+		sopts:        scanner.Options{MaxConcurrentTargets: concurrency, MaxConcurrentPerHost: perHost},
 		targetsTotal: targetsTotal,
 		byPlugin:     make(map[string]*atomic.Int64),
 	}
@@ -366,7 +377,7 @@ func (s *runState) dispatchAll(ctx context.Context, plugins []core.Plugin, targe
 		dispatched++
 		var perPlugin atomic.Int64
 		s.byPlugin[plugin.Name] = &perPlugin
-		scn := scanner.New(scanner.Options{MaxConcurrentTargets: s.concurrency, MaxConcurrentPerHost: s.perHost})
+		scn := scanner.New(s.sopts)
 		runCtx, cancel := context.WithCancel(ctx)
 		findings, errs := scn.Run(runCtx, matching, s.recording(safeProbe(plugin.Name, plugin.Factory().Probe, s.probePanicked), cancel))
 		drainPluginRun(findings, errs, &s.findingsCount, &s.targetsScanned, &perPlugin, emit)

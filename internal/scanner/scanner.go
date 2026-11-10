@@ -48,6 +48,10 @@ type Options struct {
 	// command (one per plugin in scan) keep the per-host pace between
 	// them instead of starting each run from a clean slate.
 	Pacer *HostPacer
+	// Limiter, when set, replaces RatePerSecond with a start-rate
+	// limiter shared across runs, so concurrent runs (several serve
+	// jobs at once) share one overall rate instead of each getting it.
+	Limiter *rate.Limiter
 	// ProbeTimeout bounds each probe attempt, dial and IO together.
 	// Zero leaves each plugin's own deadlines. An attempt that runs out
 	// yields no finding and counts as a timeout (retryable).
@@ -77,6 +81,11 @@ func New(opts Options) *Scanner {
 	}
 	if opts.JitterFraction <= 0 {
 		opts.JitterFraction = 0.25
+	}
+	// A negative MaxRetries ran no attempt at all and then built its
+	// error from a nil lastErr (a panic): treat it as "no retry".
+	if opts.MaxRetries < 0 {
+		opts.MaxRetries = 0
 	}
 	return &Scanner{opts: opts}
 }
@@ -114,8 +123,8 @@ func (s *Scanner) runAll(ctx context.Context, targets []core.Target, probe Probe
 		pacer = NewHostPacer(s.opts.MaxConcurrentPerHost, s.opts.MinHostInterval)
 	}
 
-	var limiter *rate.Limiter
-	if s.opts.RatePerSecond > 0 {
+	limiter := s.opts.Limiter
+	if limiter == nil && s.opts.RatePerSecond > 0 {
 		limiter = rate.NewLimiter(rate.Limit(s.opts.RatePerSecond), s.opts.RatePerSecond)
 	}
 
@@ -138,7 +147,7 @@ func (s *Scanner) runAll(ctx context.Context, targets []core.Target, probe Probe
 			// The host pacer goes last, right before the probe, so its
 			// MinHostInterval is measured between real probe starts and no
 			// later wait can push one start into the next one's slot.
-			release, err := pacer.Acquire(gctx, t.Address.String())
+			release, err := pacer.Acquire(gctx, HostKey(t.Address))
 			if err != nil {
 				return err
 			}
@@ -213,7 +222,7 @@ func (s *Scanner) withRetries(ctx context.Context, probe Probe, t core.Target, p
 		}
 		// A retry is another probe of the same host: it keeps the
 		// host's MinHostInterval from the previous start.
-		if err := pacer.Respace(ctx, t.Address.String()); err != nil {
+		if err := pacer.Respace(ctx, HostKey(t.Address)); err != nil {
 			span.SetStatus(codes.Error, "context cancelled")
 			return nil, err
 		}

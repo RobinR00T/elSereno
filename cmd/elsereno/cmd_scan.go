@@ -211,18 +211,17 @@ func runPlans(ctx context.Context, cfg config.Config, opts scanOpts, runs []plug
 		RatePerSecond:        opts.ratePerSec,
 		MaxRetries:           opts.retries,
 	}
+	// One pacer and one rate limiter for every plugin run: plugins run
+	// one after another, so without them the next plugin would hit a
+	// host right after the previous one finished with it, whatever
+	// --inter-probe-delay says.
 	if p := opts.pace; p.profile != "" {
-		sopts = scanner.Options{
-			MaxConcurrentTargets: p.maxConcurrent,
-			RatePerSecond:        p.ratePerSec,
-			MaxRetries:           p.retries,
-		}
+		e := p.effective()
+		sopts = e.Options(e.NewPacer(), e.NewLimiter(), opts.probeTimeout)
+	} else {
+		sopts.ProbeTimeout = opts.probeTimeout
+		sopts.Pacer = scanner.NewHostPacer(cfg.Scanner.MaxConcurrentPerHost, 0)
 	}
-	// One pacer for every plugin run: plugins run one after another,
-	// so without it the next plugin would hit a host right after the
-	// previous one finished with it, whatever --inter-probe-delay says.
-	sopts.ProbeTimeout = opts.probeTimeout
-	sopts.Pacer = scanner.NewHostPacer(pickPositive(opts.pace.maxPerHost, cfg.Scanner.MaxConcurrentPerHost), opts.pace.interval)
 	for _, r := range runs {
 		scn := scanner.New(sopts)
 		probe := r.plugin.Factory().Probe

@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Concurrent dashboard/API/schedule scans no longer add up their
+  per-host caps against one device.** Every plugin run of every
+  `serve` job built its own scanner and per-host pacer, so with
+  `--scan-pool 2` two jobs against the same PLC opened two connections
+  to it at once, with no profile and no retries. `serve` now builds one
+  `HostPacer` and one rate limiter for the whole process, shared by
+  every job. The in-flight cap stays per plugin run; two `serve`
+  processes still do not share a budget.
+- **`scan --retries -1` panicked** (nil pointer dereference in the
+  scanner, reproduced on v2.64.0); a negative `--rate` silently lifted
+  the rate cap and a negative `--max-concurrent` was ignored. All
+  negative pacing values now exit 64, and the scanner treats a negative
+  `MaxRetries` as no retry.
+
+### Changed
+
+- **One pacing resolver for every entry point.** `scanner.ResolvePace`
+  (profile, config caps, explicit overrides; an unset flag differs from
+  an explicit 0) replaces the Cobra-bound resolution, and `scan`,
+  `discover`, `serve` and `tui --input` all build their scanner from
+  it. `serve` and `tui` gain `--profile`, `--inter-probe-delay` and
+  `--max-conns-per-host`; `tui` refuses them without `--input`. Dashboard
+  scans now run at the `normal` profile like `scan` (2 retries on a
+  timeout, previously 0); the TUI `--input` scan now honours
+  `scanner.max_concurrent_*` from the config (previously ignored).
+  `serve` prints the pace of its scan jobs at startup.
+- **`scanner.HostKey`** keys the per-host budget by the unmapped
+  address, so `::ffff:192.0.2.1` and `192.0.2.1` share one budget in
+  callers that do not go through `Dedupe` (discover).
+
 ## [2.64.0] - 2026-11-08
 
 ### Security

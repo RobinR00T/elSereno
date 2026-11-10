@@ -87,6 +87,12 @@ func TestResolvePacingRejects(t *testing.T) {
 		{"--profile", "turbo"},
 		{"--max-conns-per-host", "-1"},
 		{"--inter-probe-delay", "-1s"},
+		// Before 2026-11-10 a negative --rate meant no cap, a negative
+		// --max-concurrent was ignored, and a negative --retries ran no
+		// probe and panicked on a nil error.
+		{"--rate", "-5"},
+		{"--max-concurrent", "-1"},
+		{"--retries", "-1"},
 	} {
 		if _, err := pacingCmd(t, cfg, args...); err == nil {
 			t.Errorf("%v: no error", args)

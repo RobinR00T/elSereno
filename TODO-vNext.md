@@ -72,19 +72,22 @@ Nada de esto tiene aprobación del mantenedor (disciplina de fases).
 - **Perfiles de ritmo: lo que falta (P1).** Hecho el 21-10-2026 en `scan`
   y `discover`: `--profile` aggressive / normal / safe / fragile,
   `--inter-probe-delay` y `--max-conns-per-host` (`scanner.HostPacer`,
-  tests con reloj simulado; PITF-112). Falta: (a) `fingerprint` y los
-  escaneos del dashboard, la API y la TUI no toman perfil; (b) `fragile`
+  tests con reloj simulado; PITF-112). Hecho el 10-11-2026: `serve`
+  (dashboard, API, horarios) y `tui --input` resuelven el ritmo con el
+  mismo `scanner.ResolvePace`, y en `serve` el tope por host y la pausa
+  son uno para todo el proceso (PITF-115); `fingerprint probe` manda una
+  sola sonda y no lo necesita. Falta: (a) un perfil por job en la API
+  (hoy el ritmo es el de `serve`, para todos los jobs; necesita campo en
+  el DTO y migración de `scan_jobs`) y un presupuesto compartido entre
+  varios procesos `serve`; (b) `fragile`
   asignable por rango en el scope; (c) `--probe-timeout` existe en
   `scan` desde el 21-10 (PITF-113 lo hizo posible), no en `discover` (que
   tiene `--dial-timeout`) ni en los perfiles; (d) validar las cifras de `safe` y `fragile` contra equipos delicados
   reales: hoy son puntos de partida.
-- **Mapeo a MITRE ATT&CK for ICS e IEC 62443 (P2).** `internal/standards`
-  solo lleva NIST SP 800-82 r4 (grep 18-10: cero de ATT&CK y de 62443).
-  Propuesta: tabla estática tipo de finding a técnica (por ejemplo T0836
-  Modify Parameter, T0886 Remote Services) y a SR de 62443-3-3, en las
-  mismas salidas que ya llevan NIST, y un guard como el de
-  `internal/standards` que obligue a declarar el mapeo o N/A.
-  **Decisión:** ¿lo piden los clientes, o 800-82 ya cubre?
+- **Mapeo a MITRE ATT&CK for ICS e IEC 62443: hecho** (commit 8461754,
+  27-10-2026; `internal/standards/attackics.go` e `iec62443.go`).
+  Comprobado el 10-11-2026 con `elsereno standards --protocol modbus`:
+  da T0888, T0836 y SR 1.2, 2.1 y 5.1. Se quita de pendientes.
 - **Salida VEX (P2).** Un sink más (CycloneDX VEX u OpenVEX): un statement
   por CVE con estado y justificación sacada del run (versión detectada,
   exposición real, KEV). Depende de la priorización de CVE. Aceptación:

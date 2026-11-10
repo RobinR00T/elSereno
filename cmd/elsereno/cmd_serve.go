@@ -39,7 +39,7 @@ func newServeCmd() *cobra.Command {
 			"master key via HKDF for the not-yet-wired cookie/CSRF " +
 			"middleware (PITF-087); auth today is Bearer-token only. " +
 			"Non-loopback binds additionally require --tls-cert, " +
-			"--tls-key, and --i-know-what-im-doing.",
+			"--tls-key, and --i-know-what-im-doing.\n\n" + serveScanPaceHelp,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runServe(cmd, opts)
 		},
@@ -57,6 +57,7 @@ func newServeCmd() *cobra.Command {
 	cmd.Flags().IntVar(&opts.auditRetentionDays, "audit-retention-days", 0,
 		"schedule-audit retention in days; 0 = disabled, >0 spawns a daily pruner (v1.87+)")
 	addPassphraseFileFlag(cmd, &opts.passphraseFile)
+	addPacingFlags(cmd, &opts.pacingFlags)
 	return cmd
 }
 
@@ -81,6 +82,10 @@ type serveOpts struct {
 	// scanner is the config's scanner section (concurrency caps),
 	// filled in by runServe.
 	scanner config.ScannerConfig
+	// pacingFlags and pace are the scan jobs' pace: the same flags
+	// and resolver as scan (serve_pacing.go).
+	pacingFlags pacingFlags
+	pace        pacing
 }
 
 // enforceBindScope applies binds.allow from --scope: serve may bind only
@@ -123,8 +128,11 @@ func runServe(cmd *cobra.Command, opts serveOpts) error {
 	if err != nil {
 		return fail(core.ExitConfig, err)
 	}
-	// Dashboard scans honour the same concurrency caps as scan.
-	opts.scanner = cfg.Scanner
+	// Dashboard scans honour the same concurrency caps and pacing
+	// profiles as scan, resolved before anything else starts.
+	if err := opts.resolveScanPace(cmd, cfg.Scanner); err != nil {
+		return err
+	}
 	v, err := unlockVault(cmd, opts.passphraseFile)
 	if err != nil {
 		return err
@@ -591,14 +599,11 @@ func buildScanOrchestrator(ctx context.Context, opts serveOpts, pool *pgxpool.Po
 	if pool != nil {
 		recorder = dbRunRecorder{w: repo.NewRunWriter(pool), b: broadcaster}
 	}
+	pace := opts.jobPace()
+	printServePace(os.Stderr, pace)
 	worker := &scanorch.Worker{
-		Store: store,
-		Runner: &defaultScanRunner{
-			concurrency: opts.scanner.MaxConcurrentTargets,
-			perHost:     opts.scanner.MaxConcurrentPerHost,
-			scope:       sc,
-			recorder:    recorder,
-		},
+		Store:  store,
+		Runner: newServeScanRunner(pace, sc, recorder),
 		OnProgress: func(jobID string, s scanorch.Stats, byPlugin map[string]int) {
 			progress.Report(jobID, s, byPlugin)
 		},

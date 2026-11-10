@@ -463,6 +463,20 @@ ajusta con los flags sueltos. La pausa por host vale entre plugins: los
 plugins corren uno tras otro y comparten el mismo ritmo, así que el
 segundo plugin no llega al host justo cuando el primero acaba.
 
+**Dónde se aplica** (desde el 10-11-2026). `scan`, `discover`, `serve`
+(los scans del dashboard, de la API y de los horarios) y `tui --input`
+resuelven el ritmo con el mismo código, así que el mismo perfil y los
+mismos flags dan los mismos topes. En `serve`, el tope por host, la
+pausa y el tope global de sondas por segundo son **uno para todo el
+proceso**: dos jobs que corren a la vez (`--scan-pool 2`) contra el
+mismo PLC se reparten su hueco en vez de sumar dos. El tope en vuelo
+sigue siendo por plugin de cada job, como en `scan`, y dos procesos
+`serve` no comparten presupuesto. `fingerprint probe` manda una sola
+sonda a un solo destino y no toma perfil. Un valor negativo en
+`--rate`, `--retries`, `--max-concurrent`, `--max-conns-per-host` o
+`--inter-probe-delay` sale con exit 64 (antes, `--retries -1` acababa
+en un pánico y un `--rate` negativo quitaba el tope).
+
 `--probe-timeout D` corta cada intento de sonda a los `D`, connect y
 lecturas juntos (sin el flag manda el plazo de cada plugin, de 2 a 5 s).
 Un intento cortado no deja finding (lo que vio está a medias), cuenta
@@ -589,6 +603,21 @@ inicializado y desbloqueado (CSRF key se deriva del master).
 | `--scan-store off\|memory\|db` | `off`             | backend del scan-orch. `off` → /api/v1/scans devuelve 503.            |
 | `--scan-pool N`               | `2`               | concurrencia del worker pool, clamped [1,64]                         |
 | `--audit-retention-days N`    | `0` (off)         | v1.87+: spawnea pruner diario que borra audit events > N días        |
+| `--profile NAME`              | `normal`          | ritmo de los scan jobs, los perfiles de `scan` (§7.1)                 |
+| `--inter-probe-delay D`       | (del perfil)      | pausa mínima entre dos sondas al mismo host, entre todos los jobs     |
+| `--max-conns-per-host N`      | (del perfil)      | sondas a la vez contra un host, sumando todos los jobs del proceso    |
+
+Al arrancar con `--scan-store memory` o `db`, `serve` dice por stderr
+el ritmo de los jobs, por ejemplo con `--profile safe`:
+
+```text
+elsereno serve: scan jobs: pacing safe: 16 in flight, 1 per host, 1s between probes to a host, 10 probes/s overall, 1 retry (per-host slots, pause and rate shared by every job of this process)
+```
+
+Hasta el 10-11-2026 cada plugin de cada job tenía su propio tope por
+host, sin perfil y sin reintentos: con `--scan-pool 2`, dos jobs contra
+el mismo equipo le abrían dos conexiones a la vez. Ahora el ritmo por
+defecto es `normal`, igual que en `scan` (2 reintentos por timeout).
 
 **Ejemplos:**
 
@@ -653,7 +682,11 @@ no corren (§12); sin él no hay límite.
   `completed`. Hasta el 17-10-2026 el cancel solo cambiaba el
   estado y el scan seguía.
 - Respeta los límites de la config, `scanner.max_concurrent_targets` y
-  `scanner.max_concurrent_per_host` (§13), como `scan`.
+  `scanner.max_concurrent_per_host` (§13), y los perfiles de ritmo
+  (`--profile`, `--inter-probe-delay`, `--max-conns-per-host`), como
+  `scan`. El tope por host, la pausa y el tope global de sondas por
+  segundo los comparten todos los jobs del proceso (desde el
+  10-11-2026; antes cada plugin de cada job tenía el suyo).
 - Clonar un schedule conserva su estado: el clon de uno desactivado nace
   desactivado (hasta el 17-10-2026 todo clon nacía activo).
 - Si `serve` se para con un job en `running`, el job se queda así: nada
@@ -1003,6 +1036,9 @@ default + offensive (no en mini).
 | `--api-creds-file F`  | para inputs API-keyed                                               |
 | `--default-port N`    | con `--input list`/`stdin`, puerto para las líneas sin `:port`      |
 | `--scope FILE.yaml`   | con `--input`: no prueba targets fuera de sus rangos y puertos      |
+| `--profile NAME`      | con `--input`: perfil de ritmo de `scan` (§7.1); sin `--input`, exit 64 |
+| `--inter-probe-delay D` | con `--input`: pausa mínima entre dos sondas al mismo host        |
+| `--max-conns-per-host N` | con `--input`: sondas a la vez contra un host                    |
 
 **Ejemplos:**
 
@@ -1012,6 +1048,9 @@ elsereno tui
 
 # Scan vivo con el TUI:
 elsereno tui --input list:targets.txt
+
+# El mismo scan al ritmo de una planta en producción:
+elsereno tui --input list:targets.txt --profile safe
 
 # Replay de una sesión grabada:
 elsereno tui --replay findings.ndjson --rate 2.0
@@ -2653,8 +2692,9 @@ también de un plugin al siguiente, y `--max-conns-per-host N` limita
 cuántas van a la vez contra él (por defecto
 `scanner.max_concurrent_per_host`, 1). `--profile safe` o `fragile`
 los fija de una vez (§7.1). `scan --rate N` sigue siendo el tope
-global de sondas por segundo. Los scans del dashboard y de `tui` no
-toman perfil todavía: usan la config. El límite de peticiones de
+global de sondas por segundo. Desde el 10-11-2026 `serve` y
+`tui --input` toman los mismos tres flags, y en `serve` el tope por
+host lo comparten todos los jobs del proceso (§7.3). El límite de peticiones de
 `serve` (`web.rate_limit_*`) es otra cosa: protege la API, no los
 targets.
 

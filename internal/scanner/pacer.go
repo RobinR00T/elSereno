@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -13,7 +14,8 @@ import (
 // one probe and the start of the next one against it. It is shared by
 // every run of a command (each plugin of a scan, every port of a
 // discover sweep), so a host sees the same pace whichever plugin or
-// port comes next. Hosts are keyed by address string.
+// port comes next. Hosts are keyed by HostKey, so the textual form of
+// an address does not split one host into two budgets.
 type HostPacer struct {
 	maxPerHost  int
 	minInterval time.Duration
@@ -122,6 +124,14 @@ func (p *HostPacer) host(host string) *hostPace {
 		p.hosts[host] = hp
 	}
 	return hp
+}
+
+// HostKey is the key a HostPacer budgets a host under. An IPv4-mapped
+// IPv6 address (::ffff:192.0.2.1) is the same host as its IPv4 form,
+// so it is unmapped; the zone stays, because fe80::1%eth0 and
+// fe80::1%eth1 are different hosts on different links.
+func HostKey(addr netip.Addr) string {
+	return addr.Unmap().String()
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

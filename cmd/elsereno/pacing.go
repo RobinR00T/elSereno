@@ -54,65 +54,63 @@ type pacingOverrides struct {
 	retriesSet       bool
 }
 
+// resolvePacing turns the command's flags into a scanner.PaceRequest
+// (a flag the operator did not set stays nil, so an explicit 0 differs
+// from an absent flag) and resolves it with scanner.ResolvePace, the
+// same resolver serve and the TUI use. Errors are usage errors (64).
 func resolvePacing(cmd *cobra.Command, pf pacingFlags, cfg config.ScannerConfig, o pacingOverrides) (pacing, error) {
-	name := pf.profile
-	if name == "" { // callers that build the flags by hand (tests)
-		name = scanner.DefaultProfile
+	req := scanner.PaceRequest{Profile: pf.profile}
+	if o.maxConcurrentSet {
+		req.MaxConcurrent = &o.maxConcurrent
 	}
-	prof, err := scanner.LookupProfile(name)
+	if o.rateSet {
+		req.RatePerSecond = &o.ratePerSec
+	}
+	if o.retriesSet {
+		req.MaxRetries = &o.retries
+	}
+	if cmd.Flags().Changed("max-conns-per-host") {
+		req.MaxPerHost = &pf.maxPerHost
+	}
+	if cmd.Flags().Changed("inter-probe-delay") {
+		req.MinHostInterval = &pf.interProbeDelay
+	}
+	e, err := scanner.ResolvePace(req, scanner.PaceDefaults{
+		MaxConcurrentTargets: cfg.MaxConcurrentTargets,
+		MaxConcurrentPerHost: cfg.MaxConcurrentPerHost,
+	})
 	if err != nil {
 		return pacing{}, fail(core.ExitUsage, err)
 	}
-	if pf.maxPerHost < 0 || pf.interProbeDelay < 0 {
-		return pacing{}, fail(core.ExitUsage, fmt.Errorf("--max-conns-per-host and --inter-probe-delay cannot be negative"))
+	return pacingFrom(e), nil
+}
+
+func pacingFrom(e scanner.EffectivePace) pacing {
+	return pacing{
+		profile:       e.Profile,
+		maxConcurrent: e.MaxConcurrent,
+		maxPerHost:    e.MaxPerHost,
+		interval:      e.MinHostInterval,
+		ratePerSec:    e.RatePerSecond,
+		retries:       e.MaxRetries,
 	}
-	p := pacing{
-		profile:       prof.Name,
-		maxConcurrent: pickPositive(prof.MaxConcurrentTargets, cfg.MaxConcurrentTargets),
-		maxPerHost:    pickPositive(prof.MaxPerHost, cfg.MaxConcurrentPerHost),
-		interval:      prof.MinHostInterval,
-		ratePerSec:    prof.RatePerSecond,
-		retries:       prof.MaxRetries,
+}
+
+// effective is the scanner-side form of p.
+func (p pacing) effective() scanner.EffectivePace {
+	return scanner.EffectivePace{
+		Profile:         p.profile,
+		MaxConcurrent:   p.maxConcurrent,
+		MaxPerHost:      p.maxPerHost,
+		MinHostInterval: p.interval,
+		RatePerSecond:   p.ratePerSec,
+		MaxRetries:      p.retries,
 	}
-	if o.maxConcurrentSet && o.maxConcurrent > 0 {
-		p.maxConcurrent = o.maxConcurrent
-	}
-	if o.rateSet {
-		p.ratePerSec = o.ratePerSec
-	}
-	if o.retriesSet {
-		p.retries = o.retries
-	}
-	if cmd.Flags().Changed("max-conns-per-host") && pf.maxPerHost > 0 {
-		p.maxPerHost = pf.maxPerHost
-	}
-	if cmd.Flags().Changed("inter-probe-delay") {
-		p.interval = pf.interProbeDelay
-	}
-	if p.maxPerHost < 1 {
-		p.maxPerHost = 1
-	}
-	return p, nil
 }
 
 // String is the line printed to stderr when a run starts, so the
 // operator sees the pace actually applied.
-func (p pacing) String() string {
-	rate := "no overall rate cap"
-	if p.ratePerSec > 0 {
-		rate = fmt.Sprintf("%d probes/s overall", p.ratePerSec)
-	}
-	gap := "no pause between probes to a host"
-	if p.interval > 0 {
-		gap = p.interval.String() + " between probes to a host"
-	}
-	retries := fmt.Sprintf("%d retries", p.retries)
-	if p.retries == 1 {
-		retries = "1 retry"
-	}
-	return fmt.Sprintf("pacing %s: %d in flight, %d per host, %s, %s, %s",
-		p.profile, p.maxConcurrent, p.maxPerHost, gap, rate, retries)
-}
+func (p pacing) String() string { return p.effective().String() }
 
 // profilesHelp renders the profile table for a command's long help.
 func profilesHelp() string {

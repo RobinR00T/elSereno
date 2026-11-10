@@ -183,7 +183,10 @@ The default-build subcommand list is below. Run
     from the dashboard, the API or a schedule run against their
     targets (limited by **--scope** when given); jobs already queued
     when serve starts do not run. Findings go to the SSE stream and,
-    with **DATABASE_URL**, to the runs and findings tables.
+    with **DATABASE_URL**, to the runs and findings tables. Jobs run
+    at the pace of `--profile`, `--inter-probe-delay` and
+    `--max-conns-per-host`, as in **scan**; the per-host slots, the
+    pause and the overall rate are shared by every job of the process.
 
 **standards**
 :   Prints the mapping from plugins to the security-standard
@@ -204,7 +207,9 @@ The default-build subcommand list is below. Run
 **tui**
 :   Interactive terminal UI: empty panes, **--input** (scan from the
     TUI), **--replay** a recorded NDJSON, **--feed -** from stdin, or
-    **--watch** a remote SSE stream.
+    **--watch** a remote SSE stream. An **--input** scan takes
+    `--profile`, `--inter-probe-delay` and `--max-conns-per-host` as
+    in **scan** (refused without **--input**).
 
 **vault**
 :   Manage the encrypted credential vault: **init**, **unlock**,

@@ -392,16 +392,20 @@ scanner:
   max_concurrent_per_host: 1  # nunca dos sondas a la vez a un host
 ```
 
-Plus `--scan-pool 2` (default). Para protocolos
-particularmente frágiles (DLMS meters), agrega 1-2s
-delay entre targets via wrapper script:
+Para equipos particularmente frágiles (contadores DLMS), usa un perfil
+de ritmo o una pausa por host explícita, en `scan`, `discover`, `serve`
+y `tui --input` por igual (MANUAL §7.1):
 
 ```bash
-while read -r t; do
-  echo "$t" | elsereno scan --input stdin
-  sleep 2
-done < targets.txt
+elsereno scan --input list:targets.txt --profile fragile
+elsereno scan --input list:targets.txt --inter-probe-delay 2s
 ```
+
+En `serve`, el tope por host y la pausa son uno para todos los jobs del
+proceso (desde el 10-11-2026): subir `--scan-pool` no multiplica las
+conexiones contra un mismo equipo, solo deja avanzar en paralelo jobs
+contra hosts distintos. Las cifras de los perfiles son puntos de
+partida, no valores validados contra ningún fabricante.
 
 ### Mi DB crece sin parar
 

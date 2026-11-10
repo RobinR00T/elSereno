@@ -773,5 +773,12 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 **Implementación correcta**: `cmd/elsereno/main.go` `signalExitCode` (guarda la primera señal); `signal_exit_test.go`; comprobado a mano: `serve` y `discover` salen 130 con SIGINT y 143 con SIGTERM (antes, 143 y 143).
 **Ver**: `docs/SECURITY.md`, `CLAUDE.md`; 21-10-2026.
 
+## PITF-115: un presupuesto por ejecución donde las ejecuciones van a la vez
+**Síntoma**: con `serve --scan-pool 2`, dos jobs del dashboard contra el mismo PLC le abrían dos conexiones a la vez aunque `scanner.max_concurrent_per_host` fuera 1. Los jobs, además, no tomaban perfil ni reintentos, y la TUI `--input` corría con opciones vacías, sin leer la config. Y `scan --retries -1` acababa en un pánico (comprobado sobre v2.64.0).
+**Causa**: el runner de jobs creaba un `scanner.Scanner` por plugin y por job sin `Pacer`, así que cada uno estrenaba su propio `HostPacer`. En `scan` eso no se notaba porque los plugins van uno tras otro y comparten pacer; en `serve` los jobs van en paralelo. La resolución del ritmo vivía atada a Cobra (`cmd.Flags().Changed`) y no se podía reutilizar, así que cada entrada montaba sus `Options` a mano. Los negativos no se validaban y `withRetries` con `MaxRetries < 0` no hacía ningún intento y llamaba a `Error()` sobre un error nil.
+**Regla**: el dueño de un presupuesto contra un equipo es quien ve todas las ejecuciones que pueden coincidir: en `serve`, el proceso, no el job. Todas las entradas construyen su scanner desde un único resolvedor puro (`scanner.ResolvePace`) con punteros para distinguir omitido de cero, y los valores negativos se rechazan en la frontera. Una prueba de concurrencia lanza dos ejecuciones a la vez contra un servidor local y mide el pico por host; su mutante sin el pacer compartido debe fallar.
+**Implementación correcta**: `internal/scanner/pace.go`, `cmd/elsereno/serve_pacing.go`, `cmd/elsereno/tui_pacing.go`; tests `TestServeJobsShareHostBudget`, `TestServeJobsShareHostPause`, `TestSharedPacerAcrossConcurrentRuns`, `TestNegativeRetriesRunsOneAttempt` (mutantes comprobados: sin pacer compartido fallan los dos de serve; sin el clamp, pánico).
+**Ver**: `cmd/elsereno/scan_runner.go`, `internal/scanner/scanner.go`, PITF-112; 10-11-2026.
+
 ## Template para nueva entrada
 Ver `.context/templates/pitfall.md`.

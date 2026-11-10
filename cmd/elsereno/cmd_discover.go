@@ -429,7 +429,7 @@ func sweepPaced(ctx context.Context, hosts []netip.Addr, ports []pluginPort, dia
 // pacedDial takes the host's pacer slot, connects and closes. It
 // reports whether the port answered and how long the connect took.
 func pacedDial(ctx context.Context, dialer *net.Dialer, pacer *scanner.HostPacer, addr netip.Addr, port int) (int64, bool) {
-	release, err := pacer.Acquire(ctx, addr.String())
+	release, err := pacer.Acquire(ctx, scanner.HostKey(addr))
 	if err != nil {
 		return 0, false
 	}

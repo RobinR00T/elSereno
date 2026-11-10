@@ -195,6 +195,11 @@ dashboard, the API or a schedule run against their targets (limited by
 do not run.
 Findings go to the SSE stream and, with \f[B]DATABASE_URL\f[R], to the
 runs and findings tables.
+Jobs run at the pace of \f[CR]\-\-profile\f[R],
+\f[CR]\-\-inter\-probe\-delay\f[R] and
+\f[CR]\-\-max\-conns\-per\-host\f[R], as in \f[B]scan\f[R]; the
+per\-host slots, the pause and the overall rate are shared by every job
+of the process.
 .TP
 \f[B]standards\f[R]
 Prints the mapping from plugins to the security\-standard weaknesses
@@ -216,6 +221,10 @@ A hit on a safety instrumented system scores critical.
 Interactive terminal UI: empty panes, \f[B]\-\-input\f[R] (scan from the
 TUI), \f[B]\-\-replay\f[R] a recorded NDJSON, \f[B]\-\-feed \-\f[R] from
 stdin, or \f[B]\-\-watch\f[R] a remote SSE stream.
+An \f[B]\-\-input\f[R] scan takes \f[CR]\-\-profile\f[R],
+\f[CR]\-\-inter\-probe\-delay\f[R] and
+\f[CR]\-\-max\-conns\-per\-host\f[R] as in \f[B]scan\f[R] (refused
+without \f[B]\-\-input\f[R]).
 .TP
 \f[B]vault\f[R]
 Manage the encrypted credential vault: \f[B]init\f[R], \f[B]unlock\f[R],
