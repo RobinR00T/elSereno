@@ -7,6 +7,8 @@ token-budget: 320
 
 # Current state
 
+**2026-11-10 (main, unreleased, after dbecde4):** exploit harness atomic (PITF-116): `exploits.Run` builds once, hashes a private copy, authorises it and returns that copy (was Build, Authorize, Build again); empty or >4096 B payloads (`MaxPayloadBytes`) and a cancelled context stop before the gate; `exploit run` split into `authorizeAndSend`/`sendExploit`, tested against a loopback listener; manual §6.2 + cheatsheet examples fixed (uppercase id, UDP/50000). Open: `modbus.Execute` has the same Build/Authorize/Build shape; `exploit dry-run` prints the hash but no verb mints the exploit token; outcome model (block F) not started.
+
 **2026-11-10 (main, unreleased):** one pacing resolver for every entry point (`scanner.ResolvePace`, PITF-115). `serve` jobs share ONE HostPacer + rate limiter per process (two concurrent jobs used to double the per-host cap on a PLC); `serve` and `tui --input` take `--profile/--inter-probe-delay/--max-conns-per-host`; dashboard jobs now `normal` (2 retries, was 0); negative pace values exit 64 (`scan --retries -1` panicked on v2.64.0). Open: per-job profile in the API (needs scan_jobs migration), cross-process budget, fragile per scope range.
 
 **2026-11-07 (main, unreleased):** `internal/standards` carries 5 catalogues (nist, attack-ics, iec62443, csf2, cie). CSF 2.0: 5 subcategories pinned vs CSWP 29 (r4 IPD is built on CSF 2.0; zero trust folded into PR.AA-03/PR.IR-01). CIE: principles 1-5, 7 of INL/RPT-23-74072 v1.0, tristation gets P1 first; telephony/X.25 no CIE.

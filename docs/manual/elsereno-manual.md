@@ -998,20 +998,33 @@ contra `--emit-allow-file`.
 ### 6.2 Exploit CVE (catálogo reducido)
 
 ```sh
-# Ver CVEs disponibles
+# Ver CVEs disponibles (el id va en mayúsculas, tal como lo lista)
 elsereno-offensive exploit list
 
-# CVE-2015-5374 (Siemens Simatic DoS via malformed PROFINET)
-# CVE-2019-10953 (Rockwell ControlLogix Denial by ENIP fragment)
+# CVE-2015-5374  (Siemens SIPROTEC 4 / Compact EN100, DoS por UDP/50000)
+# CVE-2019-10953 (CIP ListIdentity con Length 0xFFFF, DoS por TCP/44818)
 
-elsereno-offensive exploit show cve-2015-5374
-elsereno-offensive exploit dry-run --cve cve-2015-5374 --target 10.0.0.6:102
+elsereno-offensive exploit show CVE-2015-5374
+elsereno-offensive exploit dry-run --cve CVE-2015-5374 --target 10.0.0.6:50000
 
 elsereno-offensive exploit run \
-  --cve cve-2015-5374 --target 10.0.0.6:102 --proto udp \
-  --accept-writes --confirm-target 10.0.0.6:102 --confirm-token … \
+  --cve CVE-2015-5374 --target 10.0.0.6:50000 --proto udp \
+  --accept-writes --confirm-target 10.0.0.6:50000 --confirm-token … \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```
+
+`exploit show` imprime los bytes (18 para CVE-2015-5374) y `dry-run`
+el `PayloadHash`, el SHA-256 de esos bytes
+(`9b59ba690a7dd3fc…` para CVE-2015-5374; no depende del target, el
+token sí). `exploit run` construye el payload **una sola vez**: el
+hash que comprueba el token y que queda en la fila de auditoría es el
+de los mismos bytes que salen por el socket, y el módulo no conserva
+referencia a ellos. Antes de abrir conexión, `run` rechaza un payload
+vacío o de más de 4096 bytes (`exploits.MaxPayloadBytes`), un token
+que no corresponde a ese CVE, target y payload, un fallo al escribir
+la auditoría y una cancelación (Ctrl-C) anterior a la entrega. Si la
+cancelación llega mientras se audita la autorización, la fila
+`offensive_allowed` queda escrita y no se envía nada.
 
 ### 6.3 Harvest (descubrir credenciales débiles)
 

@@ -410,10 +410,11 @@ elsereno-offensive write modbus send \
 
 -- Exploit ---------------------------------------------------
 elsereno-offensive exploit list
-elsereno-offensive exploit dry-run --cve cve-2015-5374 --target 10.0.0.6:102
+elsereno-offensive exploit dry-run --cve CVE-2015-5374 --target 10.0.0.6:50000
 elsereno-offensive exploit run \
-  --cve cve-2015-5374 --target 10.0.0.6:102 --proto udp \
-  --accept-writes --confirm-target 10.0.0.6:102 --confirm-token <tok>
+  --cve CVE-2015-5374 --target 10.0.0.6:50000 --proto udp \
+  --accept-writes --confirm-target 10.0.0.6:50000 --confirm-token <tok>
+# run builds once, sends the bytes it authorised; refuses >4096 B
 
 
 -- Harvest ---------------------------------------------------

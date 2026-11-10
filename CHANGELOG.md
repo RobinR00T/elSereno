@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`exploit run` sends exactly the bytes it authorised.** The harness
+  built the payload once to hash it for the confirm gate and again
+  after the gate to return it, so a module whose `Build` was not pure
+  (or that later rewrote the slice it returned) could get one payload
+  authorised and another sent. `exploits.Run` now calls `Build` once,
+  hashes a private copy, authorises that hash and returns that same
+  copy. No registered module was shown to be impure; both build
+  deterministic 18 and 24 byte payloads.
+- **`exploit run` refuses before the gate** a payload that is empty or
+  larger than 4096 bytes (`exploits.MaxPayloadBytes`,
+  `ErrEmptyPayload`, `ErrPayloadTooLarge`); `exploit dry-run` applies
+  the same checks. A context cancelled before the gate builds, audits
+  and sends nothing; one cancelled while the gate audits returns the
+  cancellation instead of the payload (the `offensive_allowed` row
+  stays, nothing is dialled).
+- **Manual and cheatsheet exploit examples did not run:** they used a
+  lowercase id (`cve-2015-5374`, exit 64: ids are matched as listed),
+  port 102 and the wrong device for CVE-2015-5374 (it is SIPROTEC 4 /
+  EN100 on UDP/50000).
 - **Concurrent dashboard/API/schedule scans no longer add up their
   per-host caps against one device.** Every plugin run of every
   `serve` job built its own scanner and per-host pacer, so with

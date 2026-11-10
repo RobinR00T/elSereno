@@ -1,7 +1,7 @@
 ---
 phase: any
 status: living-catalogue
-last-updated: 2026-10-16
+last-updated: 2026-11-10
 token-budget: 5500
 ---
 
@@ -779,6 +779,13 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 **Regla**: el dueño de un presupuesto contra un equipo es quien ve todas las ejecuciones que pueden coincidir: en `serve`, el proceso, no el job. Todas las entradas construyen su scanner desde un único resolvedor puro (`scanner.ResolvePace`) con punteros para distinguir omitido de cero, y los valores negativos se rechazan en la frontera. Una prueba de concurrencia lanza dos ejecuciones a la vez contra un servidor local y mide el pico por host; su mutante sin el pacer compartido debe fallar.
 **Implementación correcta**: `internal/scanner/pace.go`, `cmd/elsereno/serve_pacing.go`, `cmd/elsereno/tui_pacing.go`; tests `TestServeJobsShareHostBudget`, `TestServeJobsShareHostPause`, `TestSharedPacerAcrossConcurrentRuns`, `TestNegativeRetriesRunsOneAttempt` (mutantes comprobados: sin pacer compartido fallan los dos de serve; sin el clamp, pánico).
 **Ver**: `cmd/elsereno/scan_runner.go`, `internal/scanner/scanner.go`, PITF-112; 10-11-2026.
+
+## PITF-116: se autorizaba un payload y se entregaba otro construido después
+**Síntoma**: `exploits.Run` llamaba a `Module.Build` dentro de `MutationFor` para calcular el SHA-256 que valida el token, y otra vez después de `confirm.Authorize` para devolver el payload. Con un módulo falso que cambia a la tercera llamada, el gate autorizaba `AAAA` (y la auditoría lo registraba) y salía `BBBB` por el socket. Un módulo que devuelve su propio buffer y lo reescribe después podía cambiar los bytes autorizados sin llamar a nada.
+**Causa**: la atomicidad dependía de un contrato escrito ("Build MUST be pure") y no del código. Nada lo comprobaba y ningún test lo habría visto: todos los módulos reales son deterministas.
+**Regla**: lo que se autoriza y lo que se entrega son el mismo buffer. Se construye una vez, se copia, se hashea la copia, se autoriza ese hash y se devuelve esa copia; nunca se recalcula después del gate. Los límites (vacío, tamaño) y la cancelación se comprueban antes del gate y otra vez antes de entregar. El test que lo fija usa un módulo impuro y compara el hash de lo que llega al listener con el de la fila `offensive_allowed`.
+**Implementación correcta**: `offensive/exploits/harness.go` `prepare` + `Run`; `cmd/elsereno/cmd_exploit_offensive.go` `authorizeAndSend`; tests `harness_atomic_test.go`, `cmd_exploit_offensive_test.go` (mutantes comprobados: reconstruir tras el gate, quitar la copia, quitar el tope y quitar las comprobaciones de contexto hacen caer al menos un test cada uno). Pendiente: `offensive/write/modbus/write.go` `Execute` tiene la misma forma (Build, Authorize, Build).
+**Ver**: PITF-087, PITF-115; 10-11-2026.
 
 ## Template para nueva entrada
 Ver `.context/templates/pitfall.md`.
