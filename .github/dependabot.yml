@@ -52,6 +52,15 @@ updates:
     #   ignore:
     #     - dependency-name: "some-broken-pkg"
     #       versions: ["1.x"]
+    ignore:
+      # teatest is only published as a pseudo-version of the
+      # charmbracelet/x monorepo (no exp/teatest/vX tags). Dependabot
+      # maps it to the root tag v0.1.0, which does not contain the
+      # package, and the whole gomod job fails with
+      # dependency_file_not_resolvable (runs of 30-11, 07-12 and
+      # 08-12-2026). Bump it by hand:
+      #   go get github.com/charmbracelet/x/exp/teatest@latest
+      - dependency-name: "github.com/charmbracelet/x/exp/teatest"
 
   # ----------------------------------------------------------
   # GitHub Actions

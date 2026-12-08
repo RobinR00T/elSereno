@@ -116,6 +116,12 @@ ElSereno trata las PRs de Dependabot con esta política:
 - **`.github/dependabot.yml`**: schedule weekly Monday 06:00
   CET, grouped minor+patch, 10 PRs simultáneas máximo,
   separate ecosystems (gomod, github-actions, docker).
+  Ignora `github.com/charmbracelet/x/exp/teatest`: solo existe
+  como pseudo-versión del monorepo `charmbracelet/x` y Dependabot
+  lo resolvía a la etiqueta raíz `v0.1.0`, que no contiene el
+  paquete, con lo que fallaba el job gomod entero (desde el
+  30-11-2026). Se sube a mano:
+  `go get github.com/charmbracelet/x/exp/teatest@latest`.
 
 - **`.github/workflows/auto-approve-dependabot.yml`**: escucha
   `pull_request_target`, usa `dependabot/fetch-metadata@v2`

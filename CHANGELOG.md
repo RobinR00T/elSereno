@@ -100,6 +100,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Dependabot ignores `github.com/charmbracelet/x/exp/teatest`.** The
+  module exists only as a pseudo-version of the `charmbracelet/x`
+  monorepo; Dependabot mapped it to the root tag `v0.1.0`, which does
+  not contain the package, and the weekly gomod job failed with
+  `dependency_file_not_resolvable` (30-11, 07-12 and 08-12-2026), so
+  the grouped minor/patch PR was not refreshed. Bump it by hand with
+  `go get github.com/charmbracelet/x/exp/teatest@latest`.
 - **One pacing resolver for every entry point.** `scanner.ResolvePace`
   (profile, config caps, explicit overrides; an unset flag differs from
   an explicit 0) replaces the Cobra-bound resolution, and `scan`,
