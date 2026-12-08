@@ -222,6 +222,7 @@ func rateLimitBanner(w config.WebConfig) string {
 func buildWebOptions(opts serveOpts, cfg config.Config, v *creds.Vault, pool *pgxpool.Pool, scanStore scanorch.Store, scheduleStore scanorch.ScheduleStore, auditStore scanorch.ScheduleAuditStore, broadcaster *stream.Broadcaster) web.Options {
 	out := web.Options{
 		Addr:               opts.addr,
+		Version:            version,
 		Web:                cfg.Web,
 		Vault:              v,
 		TLSCert:            opts.tlsCert,

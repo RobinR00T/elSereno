@@ -96,8 +96,10 @@ buckets in priority order.
 The first match wins:
 .TP
 \f[B]quick_win\f[R]
-severity ∈ {critical, high} AND \f[B]auth_state ≤ 10\f[R]: fast
+severity ∈ {critical, high} AND \f[B]auth_state ≥ 90\f[R]: fast
 remediation, fix is usually \(dqturn on auth\(dq.
+auth_state is a risk factor like the others (higher is worse); plugins
+give 90\-95 when the service asks for no authentication at all.
 .TP
 \f[B]strategic\f[R]
 severity == critical AND \f[B]impact_class ≥ 60\f[R]: long\- horizon

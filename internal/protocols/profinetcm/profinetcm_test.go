@@ -74,3 +74,56 @@ func TestProbe(t *testing.T) {
 		t.Fatal("must be opt-in and fail closed")
 	}
 }
+
+// TestProbeSilentPortIsNotAFinding: no reply is an error, never a
+// finding (PITF-117). Before the fix every silent port scored.
+func TestProbeSilentPortIsNotAFinding(t *testing.T) {
+	lc := &net.ListenConfig{}
+	silent, err := lc.ListenPacket(context.Background(), "udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("cannot bind loopback UDP: %v", err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	udp, ok := silent.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("listener addr is not UDP: %T", silent.LocalAddr())
+	}
+	p := &Plugin{IOTimeout: 200 * time.Millisecond}
+	target := core.Target{Address: netip.MustParseAddr("127.0.0.1"), Port: core.Port(udp.Port)} // #nosec G115 -- loopback test port
+	f, err := p.Probe(context.Background(), target)
+	if err == nil || f != nil {
+		t.Fatalf("silent port: finding %+v, err %v; want no finding and an error", f, err)
+	}
+}
+
+// TestProbeNonPNIOIsLow: an answer from the target that is not PNIO-CM
+// still scores, low (capability 30).
+func TestProbeNonPNIOIsLow(t *testing.T) {
+	lc := &net.ListenConfig{}
+	in, err := lc.ListenPacket(context.Background(), "udp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("cannot bind loopback UDP: %v", err)
+	}
+	t.Cleanup(func() { _ = in.Close() })
+	go func() {
+		buf := make([]byte, 1500)
+		n, from, err := in.ReadFrom(buf)
+		if err != nil || n < 80 {
+			return
+		}
+		junk := make([]byte, 80)
+		copy(junk[40:56], buf[40:56]) // same activity id, not a DCE/RPC header
+		_, _ = in.WriteTo(junk, from)
+	}()
+	udp, ok := in.LocalAddr().(*net.UDPAddr)
+	if !ok {
+		t.Fatalf("listener addr is not UDP: %T", in.LocalAddr())
+	}
+	p := &Plugin{IOTimeout: time.Second}
+	target := core.Target{Address: netip.MustParseAddr("127.0.0.1"), Port: core.Port(udp.Port)} // #nosec G115 -- loopback test port
+	f, err := p.Probe(context.Background(), target)
+	if err != nil || f == nil || f.Factors["capability"] != 30 || f.Severity != core.SeverityLow {
+		t.Fatalf("non-PNIO: %+v %v; want a low finding", f, err)
+	}
+	t.Logf("non-PNIO reply: score %d %s", f.Score, f.Severity)
+}

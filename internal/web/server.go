@@ -24,7 +24,9 @@ import (
 // Options configures the HTTP server. Nil fields fall back to defaults.
 type Options struct {
 	Addr string
-	Web  config.WebConfig
+	// Version is the ElSereno version written into exports.
+	Version string
+	Web     config.WebConfig
 	// Vault is used to derive the CSRF key via HKDF (ADR-017). It must
 	// be unlocked before Run.
 	Vault *creds.Vault
@@ -166,6 +168,7 @@ func NewServer(opts Options) (*Server, error) {
 		PoolStatter: opts.PoolStatter,
 		// v2.59: forward the OIDC verifier (nil = back-compat).
 		AuthVerifier: opts.AuthVerifier,
+		Version:      opts.Version,
 	}))
 	mux.Handle("/admin/security", handlers.Security())
 	mux.Handle("/", handlers.Dashboard())

@@ -41,8 +41,10 @@ The **`elsereno triage`** verb groups findings into four
 buckets in priority order. The first match wins:
 
 **quick_win**
-:   severity ∈ {critical, high} AND **auth_state ≤ 10**: fast
-    remediation, fix is usually "turn on auth".
+:   severity ∈ {critical, high} AND **auth_state ≥ 90**: fast
+    remediation, fix is usually "turn on auth". auth_state is a risk
+    factor like the others (higher is worse); plugins give 90-95 when
+    the service asks for no authentication at all.
 
 **strategic**
 :   severity == critical AND **impact_class ≥ 60**: long-

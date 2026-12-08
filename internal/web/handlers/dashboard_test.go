@@ -3,6 +3,7 @@ package handlers_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -142,5 +143,38 @@ func TestDashboard_HasCSPNonce_OnScanScript(t *testing.T) {
 	tail := body[scriptIdx:]
 	if !strings.Contains(tail, "function renderScans") {
 		t.Error("renderScans not inside the nonce-bearing script block")
+	}
+}
+
+// TestDashboard_NoInlineHandlersOrStyles pins the CSP bridge. serve
+// sends script-src/style-src with a nonce and no 'unsafe-inline', so a
+// browser drops on*="…" handlers and style="…" attributes: until
+// 08-12-2026 every button wired that way (theme, bulk, schedules,
+// Cancel) did nothing. Markup must use data-on<event> and data-style,
+// and every function a data-on attribute names must be reachable as
+// window.<name> (refreshAudit and runDiff were not).
+func TestDashboard_NoInlineHandlersOrStyles(t *testing.T) {
+	h := handlers.Dashboard()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	body := rr.Body.String()
+	if m := regexp.MustCompile(`\s(on(click|submit|change|contextmenu|input|load|error)|style)="`).FindString(body); m != "" {
+		t.Fatalf("inline %q survives; the CSP blocks it (use data-on… / data-style)", m)
+	}
+	names := map[string]bool{}
+	for _, m := range regexp.MustCompile(`data-on(?:click|submit|change|contextmenu)="(?:return )?([A-Za-z_$][\w$]*)\(`).FindAllStringSubmatch(body, -1) {
+		names[m[1]] = true
+	}
+	if len(names) < 30 {
+		t.Fatalf("found %d data-on handlers, want the dashboard's ~37", len(names))
+	}
+	for n := range names {
+		// Either assigned to window or declared at the top level of a
+		// script (not inside an IIFE).
+		if !strings.Contains(body, "window."+n+" = ") &&
+			!regexp.MustCompile(`(?m)^function `+regexp.QuoteMeta(n)+`\(`).MatchString(body) {
+			t.Errorf("data-on handler %s is not reachable as window.%s", n, n)
+		}
 	}
 }

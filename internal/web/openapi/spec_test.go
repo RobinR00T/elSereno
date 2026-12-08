@@ -34,6 +34,8 @@ func TestSpec_IncludesAllKnownPaths(t *testing.T) {
 		"/api/v1/findings/{id}/reviews",
 		"/api/v1/findings/{id}/review",
 		"/api/v1/posture",
+		"/api/v1/findings/export",
+		"/api/v1/trend",
 	} {
 		if !strings.Contains(body, p+":") {
 			t.Errorf("path %q missing from spec:\n%s", p, body)

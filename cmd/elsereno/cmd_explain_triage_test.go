@@ -16,10 +16,10 @@ func TestTriageCmd_ReportsAllFourBuckets(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "findings.ndjson")
 	body := strings.Join([]string{
-		// quick_win: critical + auth_state=0
-		`{"address":"10.0.0.1","port":502,"protocol":"modbus","severity":"critical","score":95,"factors":{"auth_state":0,"impact_class":80}}`,
-		// strategic: critical + impact_class=80, auth_state high
-		`{"address":"10.0.0.2","port":502,"protocol":"modbus","severity":"critical","score":85,"factors":{"auth_state":80,"impact_class":80}}`,
+		// quick_win: critical + auth_state=95 (no authentication)
+		`{"address":"10.0.0.1","port":502,"protocol":"modbus","severity":"critical","score":95,"factors":{"auth_state":95,"impact_class":80}}`,
+		// strategic: critical + impact_class=80, auth enforced (auth_state 50)
+		`{"address":"10.0.0.2","port":502,"protocol":"modbus","severity":"critical","score":85,"factors":{"auth_state":50,"impact_class":80}}`,
 		// utility: banner-info plugin, info severity
 		`{"address":"10.0.0.3","port":80,"protocol":"banner","severity":"info","score":10,"factors":{}}`,
 		// utility: low severity, no impact factor

@@ -55,6 +55,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exit code 3 when a completed scan has a finding at or above the
   threshold; every finding is still written. 3 is not a sysexits code,
   so CI can tell "found something" from "failed to run".
+- **Export and trend from the dashboard.** `GET
+  /api/v1/findings/export?format=sarif|markdown&status=open|all`
+  (viewer) downloads the newest finding of each target and protocol
+  with its effective status: SARIF 2.1.0 with `review_status` and
+  `first_seen` in each result's properties, or a Markdown summary and
+  table (`internal/outputs/markdown`). `GET /api/v1/trend?days=` (1..365,
+  default 30) returns, per UTC day, the target/protocol pairs seen for
+  the first time by severity and the `fixed` decisions, the mean time to
+  remediate per severity (first sighting to first fixed decision, with
+  the number of samples) and the open backlog. The Posture panel gains
+  four export links and a new *Trend* panel draws the series. Both
+  routes need `DATABASE_URL` (503 without it).
 
 ### Security
 
@@ -64,6 +76,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the Dockerfile builder image (`golang:1.26.11-alpine3.24`).
 
 ### Fixed
+
+- **Dashboard buttons did nothing under the CSP.** `serve` sends
+  `script-src 'self' 'nonce-…'` without `unsafe-inline`, which blocks
+  every `onclick=`/`onchange=`/`onsubmit=` attribute and every `style=`
+  attribute; the 41 inline handlers (Cancel of a scan job, Run scan,
+  schedules, theme, bulk actions, filters) and the 61 inline styles were
+  dead. They are now `data-on*` and `data-style` attributes, wired by a
+  nonced script through a delegated listener (no `eval`; arguments
+  limited to `event`, `true`, `false` and `this.dataset.*`) and applied
+  through the CSSOM. `refreshAudit` and `runDiff` were never exported, so
+  the audit filter and the diff form never worked; they are now. A test
+  fails on any inline handler or style left in the page and on any
+  `data-on*` function the page does not define. Checked in a browser
+  against the real CSP.
+- **`GET /api/v1/audit/cadence` returned 500 on every call against
+  Postgres.** `($1 || ' days')::interval` concatenated an integer
+  parameter with text; now `make_interval(days => $1)`. Covered by a new
+  integration test.
+- **`profinetcm`: a silent UDP port no longer gives a finding** (it is an
+  error, like a closed TCP port in the other plugins), and a reply that
+  is not DCE/RPC is a low finding (38) without the PROFINET risk and
+  impact; it scored high 64 (PITF-117).
+- **FAQ: the OIDC answer** said it was not supported; `serve` validates
+  a Bearer JWT (RS256/ES256) and maps the `roles`, `groups` or
+  `https://elsereno/roles` claim to viewer, operator or admin.
 
 - **`exploit run` sends exactly the bytes it authorised.** The harness
   built the payload once to hash it for the confirm gate and again
@@ -99,6 +136,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MaxRetries` as no retry.
 
 ### Changed
+
+- **Triage reads `auth_state` as a risk factor (higher is worse).**
+  `quick_win` asked for `auth_state` ≤ 10, a scale no plugin uses
+  (plugins give 90-95 when the service asks for no authentication), so
+  no finding was ever a quick win and a critical without authentication
+  fell into `strategic`. It now asks for ≥ 90 (`triage.NoAuthThreshold`).
+  `explain` dropped its own copy of the rules and uses
+  `triage.BucketFindings` like `triage`, the API and the dashboard.
+  Bucket counts change: the EXAMPLES scan goes from 0/0/3/3 to 2/0/3/1.
 
 - **Dependabot ignores `github.com/charmbracelet/x/exp/teatest`.** The
   module exists only as a pseudo-version of the `charmbracelet/x`

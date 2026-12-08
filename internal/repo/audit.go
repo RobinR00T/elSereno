@@ -134,7 +134,10 @@ func ListAuditCadence(ctx context.Context, q Querier, eventType string, days int
 		days = 90
 	}
 	args := []any{days}
-	where := fmt.Sprintf("WHERE occurred_at >= NOW() - ($%d || ' days')::interval", len(args))
+	// make_interval takes the int as an int: `$1 || ' days'` made
+	// Postgres type $1 as text, and pgx refuses to encode an int as
+	// text, so the endpoint answered 500 on every call (08-12-2026).
+	where := fmt.Sprintf("WHERE occurred_at >= NOW() - make_interval(days => $%d)", len(args))
 	if eventType != "" {
 		args = append(args, eventType)
 		where += fmt.Sprintf(" AND event_type = $%d", len(args))

@@ -61,6 +61,9 @@ type APIV1Deps struct {
 	// with a Querier → review.PGStore on that Querier; nil without
 	// one → 503.
 	Reviews review.Store
+	// Version is the ElSereno version written into exports (the SARIF
+	// tool driver). Empty → "dev".
+	Version string
 }
 
 // PoolStatter is the minimum surface the pool-health endpoint
@@ -181,6 +184,8 @@ func mountReviewRoutes(mux *http.ServeMux, deps APIV1Deps) {
 	mux.Handle("GET /api/v1/findings/{id}/reviews", wrapWithRole(v, auth.RoleViewer, FindingReviews(s)))
 	mux.Handle("POST /api/v1/findings/{id}/review", wrapWithRole(v, auth.RoleOperator, DecideFinding(s)))
 	mux.Handle("GET /api/v1/posture", wrapWithRole(v, auth.RoleViewer, Posture(s)))
+	mux.Handle("GET /api/v1/findings/export", wrapWithRole(v, auth.RoleViewer, ExportFindings(s, deps.Version)))
+	mux.Handle("GET /api/v1/trend", wrapWithRole(v, auth.RoleViewer, TrendHandler(s)))
 }
 
 // mountScheduleRoutes (v2.16+, v2.40 role-aware) registers

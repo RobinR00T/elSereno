@@ -380,11 +380,17 @@ elsereno triage --from-file findings.ndjson
 ```
 
 ```text
-quick_win: 0
+quick_win: 2
 strategic: 0
 utility:   3
-routine:   3
+routine:   1
 ```
+
+Los dos `quick_win` son `slmp` y `melsoft` en el 5007: high y sin
+autenticación (`auth_state` 95). `opcua` es high pero con `auth_state`
+60 (el HEL anónimo se acepta siempre, la sesión no se ha probado), así
+que queda en `routine`. Los tres `banner` son `utility`. `auth_state` es
+un factor de riesgo: alto es peor; quick_win pide 90 o más.
 
 `explain` desglosa el score de un finding factor a factor y lo recalcula:
 

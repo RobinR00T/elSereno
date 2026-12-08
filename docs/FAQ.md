@@ -360,10 +360,22 @@ a medio escribir. **No recomendado.**
 
 ### ¿Soporta autenticación OIDC / SAML / LDAP?
 
-No actualmente. El dashboard usa un token TTL=30d (default)
-asignado al primer operador. Multi-usuario con OIDC
-(Keycloak/Azure AD) + roles (viewer/analyst/admin) está
-en vNext.
+OIDC sí: `serve` valida un `Authorization: Bearer <JWT>`
+emitido por tu IdP (Keycloak, Azure AD/Entra ID, Okta, Auth0) con
+`auth.oidc.issuer`, `audience` y `jwks_url`, y es obligatorio fuera de
+loopback. Solo RS256/ES256 (nunca HS* ni `none`), `exp`, `iss` y `aud`
+obligatorios, 60 s de margen de reloj. Tres roles, `viewer` <
+`operator` < `admin`, sacados del claim `roles`, `groups` o
+`https://elsereno/roles`; se aceptan sinónimos habituales (`readonly`,
+`scanner`, `elsereno-admin`…). Sin rol suficiente, 403; sin token, 401
+(MANUAL §2.3 y §15).
+
+SAML y LDAP no directamente: `serve` solo valida tokens, no hace el
+login. Si tu directorio es LDAP o SAML, ponlo detrás de un IdP que
+emita OIDC (Keycloak lo federa) y pasa los grupos en `groups`. Tampoco
+hay flujo de login en el dashboard ni refresh de tokens: el token lo
+obtiene el cliente del IdP. Sin OIDC (modo dev, solo en loopback) no
+hay autenticación y el operador va en la cabecera `X-Operator`.
 
 ### ¿Puedo usar ElSereno con un asistente de IA (Claude, Copilot)?
 

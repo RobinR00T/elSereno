@@ -6,7 +6,7 @@ package openapi
 func reviewSpecPaths() []Path {
 	tag := []string{"reviews"}
 	unavail := "Review store unavailable (serve without DATABASE_URL)."
-	return []Path{
+	return append([]Path{
 		{URL: "/api/v1/reviews/pending", Operations: map[string]Operation{"get": {
 			Summary: "Proposals waiting for a person, highest score first.",
 			Description: "Query param limit (1..200, default 50). Each item has " +
@@ -55,6 +55,43 @@ func reviewSpecPaths() []Path {
 			Tags: tag,
 			Responses: map[string]Response{
 				"200": {Description: "Envelope with counts, open and pending.", Ref: "Envelope"},
+				"503": {Description: unavail},
+			},
+		}}},
+	}, reportSpecPaths(tag, unavail)...)
+}
+
+// reportSpecPaths documents the export and the trend, read from the
+// same review store as the posture.
+func reportSpecPaths(tag []string, unavail string) []Path {
+	return []Path{
+		{URL: "/api/v1/findings/export", Operations: map[string]Operation{"get": {
+			Summary: "Download the exposure as SARIF 2.1.0 or Markdown.",
+			Description: "Query params: format (sarif | markdown, required), " +
+				"status (open, the default, or all) and limit (1..5000, default " +
+				"5000). One entry per target and protocol: its newest finding " +
+				"with the review status. SARIF results carry review_status and " +
+				"first_seen in their properties. Sent as an attachment " +
+				"(Content-Disposition). Viewer role.",
+			Tags: tag,
+			Responses: map[string]Response{
+				"200": {Description: "application/sarif+json or text/markdown file."},
+				"400": {Description: "format or status not recognised."},
+				"503": {Description: unavail},
+			},
+		}}},
+		{URL: "/api/v1/trend", Operations: map[string]Operation{"get": {
+			Summary: "New and fixed findings per day, MTTR and backlog.",
+			Description: "Query param days (1..365, default 30), ending today " +
+				"in UTC. series: per day, target/protocol pairs seen for the " +
+				"first time (by severity) and fixed decisions. mttr: per " +
+				"severity, mean hours from first sighting to the first fixed " +
+				"decision, over the pairs fixed inside the window, with the " +
+				"number of samples. open: the backlog now. Viewer role.",
+			Tags: tag,
+			Responses: map[string]Response{
+				"200": {Description: "Envelope with days, series, mttr and open.", Ref: "Envelope"},
+				"400": {Description: "days is not a positive integer."},
 				"503": {Description: unavail},
 			},
 		}}},

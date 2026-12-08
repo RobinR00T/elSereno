@@ -12,7 +12,7 @@ func TestGroupQuickWin(t *testing.T) {
 	f := core.Finding{
 		Severity: core.SeverityCritical,
 		Score:    90,
-		Factors:  map[string]int{"auth_state": 0, "impact_class": 30},
+		Factors:  map[string]int{"auth_state": 95, "impact_class": 30},
 	}
 	if got := triage.Group(f); got != triage.BucketQuickWin {
 		t.Fatalf("Group = %q, want quick_win", got)
@@ -24,7 +24,7 @@ func TestGroupStrategic(t *testing.T) {
 	f := core.Finding{
 		Severity: core.SeverityCritical,
 		Score:    85,
-		Factors:  map[string]int{"auth_state": 90, "impact_class": 80},
+		Factors:  map[string]int{"auth_state": 50, "impact_class": 80},
 	}
 	if got := triage.Group(f); got != triage.BucketStrategic {
 		t.Fatalf("Group = %q, want strategic", got)
@@ -46,11 +46,11 @@ func TestGroupRoutine(t *testing.T) {
 func TestBucketFindingsSorted(t *testing.T) {
 	t.Parallel()
 	findings := []core.Finding{
-		{Severity: core.SeverityCritical, Score: 85, Factors: map[string]int{"auth_state": 0}},
-		{Severity: core.SeverityHigh, Score: 70, Factors: map[string]int{"auth_state": 5}},
-		{Severity: core.SeverityCritical, Score: 95, Factors: map[string]int{"auth_state": 0}},
+		{Severity: core.SeverityCritical, Score: 85, Factors: map[string]int{"auth_state": 95}},
+		{Severity: core.SeverityHigh, Score: 70, Factors: map[string]int{"auth_state": 90}},
+		{Severity: core.SeverityCritical, Score: 95, Factors: map[string]int{"auth_state": 95}},
 		// Medium / impact missing → not utility (severity > low),
-		// not quick_win (auth_state > 10), not strategic (severity
+		// not quick_win (auth_state < 90), not strategic (severity
 		// not critical) → routine.
 		{Severity: core.SeverityMedium, Score: 50, Factors: map[string]int{"auth_state": 50}},
 	}
@@ -154,7 +154,7 @@ func TestBucketFindingsSeparatesUtility(t *testing.T) {
 		{Protocol: "banner", Severity: core.SeverityInfo, Score: 5, Factors: map[string]int{}},
 		{Protocol: "modbus", Severity: core.SeverityLow, Score: 30, Factors: map[string]int{"impact_class": 50}},
 		{Protocol: "atmodem", Severity: core.SeverityLow, Score: 25, Factors: map[string]int{"impact_class": 30}},
-		{Protocol: "modbus", Severity: core.SeverityCritical, Score: 95, Factors: map[string]int{"auth_state": 0}},
+		{Protocol: "modbus", Severity: core.SeverityCritical, Score: 95, Factors: map[string]int{"auth_state": 95}},
 	}
 	s := triage.BucketFindings(findings)
 	if len(s.Utility) != 2 {
@@ -169,5 +169,21 @@ func TestBucketFindingsSeparatesUtility(t *testing.T) {
 	// Utility entries sorted by Score desc.
 	if s.Utility[0].Score < s.Utility[1].Score {
 		t.Errorf("Utility not sorted by Score desc: %+v", s.Utility)
+	}
+}
+
+// TestGroupAuthScale pins the scale: auth_state is risk (higher =
+// worse). A real FINS finding (auth_state 95, "no authentication")
+// is a quick win; auth enforced (50) or merely available (85) is not.
+func TestGroupAuthScale(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		auth int
+		want string
+	}{{95, triage.BucketQuickWin}, {90, triage.BucketQuickWin}, {85, triage.BucketRoutine}, {50, triage.BucketRoutine}, {0, triage.BucketRoutine}} {
+		f := core.Finding{Severity: core.SeverityHigh, Score: 77, Factors: map[string]int{"auth_state": tc.auth, "impact_class": 75}}
+		if got := triage.Group(f); got != tc.want {
+			t.Errorf("auth_state %d: Group = %q, want %q", tc.auth, got, tc.want)
+		}
 	}
 }

@@ -36,6 +36,12 @@ not a DCE/RPC response for that activity is reported as such; a fault or
 reject still proves a DCE/RPC endpoint, scored lower than a confirmed PNIO
 device.
 
+No reply at all (a silent or closed UDP port) is an error, not a finding:
+UDP cannot tell the two apart and there is nothing to score. A reply from
+the target that is not DCE/RPC is a low finding (score 38) without the
+PROFINET risk or impact, since the protocol was never seen (PITF-117,
+since 08-12-2026; before, every silent port scored).
+
 ## Proxy
 
 Fail-closed: PNIO-CM is UDP with ephemeral reply ports; the TCP proxy

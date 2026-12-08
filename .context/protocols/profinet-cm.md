@@ -42,6 +42,11 @@ or replayed datagram cannot be mistaken for our answer.
 protocol_risk and impact_class reflect an exposed PROFINET IO device;
 capability rises when the EPM reply yields order ID / revisions. No auth
 on the lookup.
+No reply (silent or closed port, indistinguishable on UDP) returns an
+error and no finding; a non-DCE/RPC reply from the target scores 38 low
+with protocol_risk/impact 20/20 and auth_state 50 (PITF-117, 08-12-2026:
+`errNonPNIO`, tests `TestProbeSilentPortIsNotAFinding`,
+`TestProbeNonPNIOIsLow`).
 
 ## Safety / read-only posture
 A lookup only: no connect, no AR establishment, no write. Fail-closed

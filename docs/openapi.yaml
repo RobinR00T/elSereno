@@ -428,6 +428,19 @@ paths:
       summary: Review history of one finding and its current status.
       tags:
         - reviews
+  /api/v1/findings/export:
+    get:
+      description: 'Query params: format (sarif | markdown, required), status (open, the default, or all) and limit (1..5000, default 5000). One entry per target and protocol: its newest finding with the review status. SARIF results carry review_status and first_seen in their properties. Sent as an attachment (Content-Disposition). Viewer role.'
+      responses:
+        "200":
+          description: application/sarif+json or text/markdown file.
+        "400":
+          description: format or status not recognised.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: Download the exposure as SARIF 2.1.0 or Markdown.
+      tags:
+        - reviews
   /api/v1/health:
     get:
       responses:
@@ -917,6 +930,23 @@ paths:
       summary: Server-Sent Events feed (findings / runs / audit).
       tags:
         - stream
+  /api/v1/trend:
+    get:
+      description: 'Query param days (1..365, default 30), ending today in UTC. series: per day, target/protocol pairs seen for the first time (by severity) and fixed decisions. mttr: per severity, mean hours from first sighting to the first fixed decision, over the pairs fixed inside the window, with the number of samples. open: the backlog now. Viewer role.'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with days, series, mttr and open.
+        "400":
+          description: days is not a positive integer.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: New and fixed findings per day, MTTR and backlog.
+      tags:
+        - reviews
   /api/v1/triage:
     get:
       description: Returns an array of {severity, count} objects, ordered critical → info. Empty severities are omitted.

@@ -18,6 +18,7 @@ type FindingInfo struct {
 	Address   string
 	Port      int
 	CreatedAt time.Time
+	Factors   map[string]int
 }
 
 // MemStore is an in-memory Store with the same rules as PGStore,
@@ -125,17 +126,105 @@ func (m *MemStore) Pending(_ context.Context, limit int) ([]Pending, error) {
 	return out, nil
 }
 
-// Posture implements Store.
-func (m *MemStore) Posture(_ context.Context) (Posture, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+// latest is the newest finding per target and protocol, and the first
+// time each pair was seen. The caller holds mu.
+func (m *MemStore) latest() (map[[2]string]FindingInfo, map[[2]string]FindingInfo) {
 	latest := map[[2]string]FindingInfo{}
+	first := map[[2]string]FindingInfo{}
 	for _, f := range m.findings {
 		k := [2]string{f.TargetID, f.Protocol}
 		if cur, ok := latest[k]; !ok || f.CreatedAt.After(cur.CreatedAt) || (f.CreatedAt.Equal(cur.CreatedAt) && f.ID > cur.ID) {
 			latest[k] = f
 		}
+		if cur, ok := first[k]; !ok || f.CreatedAt.Before(cur.CreatedAt) || (f.CreatedAt.Equal(cur.CreatedAt) && f.ID < cur.ID) {
+			first[k] = f
+		}
 	}
+	return latest, first
+}
+
+// Exposures implements Store.
+func (m *MemStore) Exposures(_ context.Context, onlyOpen bool, limit int) ([]Exposure, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	latest, first := m.latest()
+	var out []Exposure
+	for k, f := range latest {
+		st := m.effective(f)
+		if onlyOpen && st != StatusOpen {
+			continue
+		}
+		out = append(out, Exposure{FindingID: f.ID, Protocol: f.Protocol, Severity: f.Severity,
+			Score: f.Score, Address: f.Address, Port: f.Port, CreatedAt: f.CreatedAt,
+			FirstSeen: first[k].CreatedAt, Factors: f.Factors, Status: st})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Score != out[j].Score {
+			return out[i].Score > out[j].Score
+		}
+		return out[i].FindingID < out[j].FindingID
+	})
+	if n := ClampExport(limit); len(out) > n {
+		out = out[:n]
+	}
+	return out, nil
+}
+
+// Trend implements Store.
+func (m *MemStore) Trend(ctx context.Context, days int) (Trend, error) {
+	days = ClampTrendDays(days)
+	start := windowStart(m.now(), days)
+	p, err := m.Posture(ctx)
+	if err != nil {
+		return Trend{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	series, idx := emptySeries(start, days)
+	_, first := m.latest()
+	for _, f := range first {
+		if i, ok := idx[f.CreatedAt.UTC().Format(time.DateOnly)]; ok {
+			series[i].New[f.Severity]++
+		}
+	}
+	fixedAt := map[[2]string]time.Time{}
+	for _, e := range m.events {
+		if e.Kind != KindDecision || e.Status != StatusFixed {
+			continue
+		}
+		if i, ok := idx[e.CreatedAt.UTC().Format(time.DateOnly)]; ok {
+			series[i].Fixed++
+		}
+		f := m.findings[e.FindingID]
+		k := [2]string{f.TargetID, f.Protocol}
+		if t, ok := fixedAt[k]; !ok || e.CreatedAt.Before(t) {
+			fixedAt[k] = e.CreatedAt
+		}
+	}
+	sum := map[string]float64{}
+	mttr := map[string]MTTR{}
+	for k, t := range fixedAt {
+		if t.Before(start) {
+			continue
+		}
+		f := first[k]
+		x := mttr[f.Severity]
+		x.Samples++
+		mttr[f.Severity] = x
+		sum[f.Severity] += t.Sub(f.CreatedAt).Hours()
+	}
+	for sev, x := range mttr {
+		x.Hours = sum[sev] / float64(x.Samples)
+		mttr[sev] = x
+	}
+	return Trend{Days: days, Series: series, MTTR: mttr, Open: p.Open}, nil
+}
+
+// Posture implements Store.
+func (m *MemStore) Posture(_ context.Context) (Posture, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	latest, _ := m.latest()
 	p := Posture{Counts: map[string]map[Status]int{}}
 	for _, f := range latest {
 		p.add(f.Severity, m.effective(f), 1)

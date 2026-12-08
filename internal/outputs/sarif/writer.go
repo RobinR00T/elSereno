@@ -101,6 +101,13 @@ func Endpoint(addr string, port int) string {
 
 // WriteFinding adds one result (and its protocol's rule on first use).
 func (x *Writer) WriteFinding(f core.Finding, addr string, port int) error {
+	return x.WriteFindingWith(f, addr, port, nil)
+}
+
+// WriteFindingWith is WriteFinding plus extra result properties (the
+// dashboard export adds review_status and first_seen). Extra keys never
+// replace the ones WriteFinding sets.
+func (x *Writer) WriteFindingWith(f core.Finding, addr string, port int, extra map[string]any) error {
 	if x.closed {
 		return ErrClosed
 	}
@@ -126,6 +133,11 @@ func (x *Writer) WriteFinding(f core.Finding, addr string, port int) error {
 	}
 	if x.Vantage != "" {
 		props["vantage"] = x.Vantage
+	}
+	for k, v := range extra {
+		if _, taken := props[k]; !taken {
+			props[k] = v
+		}
 	}
 	x.results = append(x.results, result{
 		RuleID:    id,

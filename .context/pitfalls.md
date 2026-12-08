@@ -791,7 +791,7 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 **Síntoma**: `scan --plugin vnc` contra un puerto donde no escuchaba nada sacaba un finding medium de 56 (`capability` 30, `auth_state` 50, más el riesgo y el impacto de un escritorio remoto). Un barrido de una /24 con el plugin vnc daba un falso positivo por cada host sin VNC. Lo vio la prueba de humo de `mcp serve` del 08-12-2026, cuando el servidor RFB falso no arrancó.
 **Causa**: `classify` trataba igual "no habló RFB" y "no hubo conexión": cualquier error antes de ver RFB caía en la rama de 30/50, y `buildFinding` aplicaba siempre `protocol_risk` 70 e `impact_class` 75. Los tests solo usaban servidores falsos que aceptaban la conexión.
 **Regla**: un plugin devuelve error, no finding, cuando no llegó a abrir la conexión: no hay nada que puntuar. Un servicio que responde sin confirmar el protocolo es un finding bajo y sin el riesgo del protocolo, que solo se afirma cuando el protocolo se ha visto. Cada plugin nuevo lleva un test contra un puerto cerrado.
-**Implementación correcta**: `internal/protocols/vnc/vnc.go` (`errDial`, `Probe`, `buildFinding(..., rfb)`); test `TestProbeClosedPortIsNotAFinding` (mutante: quitar la comprobación de `errDial` lo hace fallar) y `TestNonRFBIsLow`. Medido: respuesta HTTP 36 (low), oyente mudo 38 (low), puerto cerrado sin finding. Pendiente revisar: `profinetcm.Probe` devuelve `buildFinding(target, err.Error(), 30), nil` ante cualquier error, la misma forma.
+**Implementación correcta**: `internal/protocols/vnc/vnc.go` (`errDial`, `Probe`, `buildFinding(..., rfb)`); test `TestProbeClosedPortIsNotAFinding` (mutante: quitar la comprobación de `errDial` lo hace fallar) y `TestNonRFBIsLow`. Medido: respuesta HTTP 36 (low), oyente mudo 38 (low), puerto cerrado sin finding. `profinetcm` tenía la misma forma (un puerto UDP mudo daba un finding y una respuesta no PNIO salía high 64); arreglado el 08-12-2026: sin respuesta es error (`TestProbeSilentPortIsNotAFinding`), respuesta no DCE/RPC 38 low sin el riesgo de PROFINET (`errNonPNIO`, `TestProbeNonPNIOIsLow`).
 **Ver**: `docs/protocols/vnc.md`; 08-12-2026.
 
 ## PITF-118: texto escrito por el equipo llegando a un asistente como si fuera nuestro
@@ -800,6 +800,20 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 **Regla**: todo texto que ElSereno no escribió sale hacia un asistente o hacia la cola de revisión como `{"untrusted", "flags"}` (`internal/untrusted.Wrap`), nunca mezclado con texto propio; las instrucciones del servidor MCP dicen que es dato. El asistente solo propone: una decisión con origen `mcp` la rechaza el código (`ErrAgentDecision`) y la base de datos (CHECK de la migración 00023), así que una inyección que funcione produce como mucho una propuesta que ve una persona con el aviso `instruction_like`.
 **Implementación correcta**: `internal/untrusted` (`FuzzWrapUntrusted`), `internal/mcpserver/server.go` (`Instructions`, `wrapEvent`), `internal/web/handlers/reviews.go` (`viewEvent`), dashboard (`untrustedCell`, solo `textContent`); migración 00023. Comprobado en el navegador el 08-12-2026: un motivo con `<img src=x onerror=...>` se pinta como texto, sin elemento `img`.
 **Ver**: PITF-117, `.context/research/gurman-security-review-mcp-linkedin-2026-12-08.md`; 08-12-2026.
+
+## PITF-119: handlers y estilos inline muertos bajo una CSP con nonce
+**Síntoma**: el botón Cancel de un scan en el dashboard no hacía nada, y tampoco Run scan, el cambio de tema, las acciones en bloque ni los filtros. Comprobado en el navegador el 08-12-2026: `onclick` era `null` y ningún `style=` se aplicaba. Los tests HTTP pasaban porque miran el HTML, no lo que el navegador ejecuta.
+**Causa**: `serve` envía `script-src 'self' 'nonce-…'` sin `unsafe-inline` (correcto), y una CSP así bloquea todo atributo `on*=` y todo atributo `style=` (`style-src` sin `unsafe-inline`). El dashboard tenía 41 handlers y 61 estilos inline escritos antes de endurecer la CSP. Además `refreshAudit` y `runDiff` no se exportaban a `window`, así que sus formularios no habrían funcionado ni sin CSP.
+**Regla**: en una página servida con nonce no hay `on*=` ni `style=` en el marcado. Los eventos van por `data-on<evento>` y un listener delegado en un script con nonce, sin `eval` (solo `fn(args)` con argumentos de una lista cerrada); los estilos por clases o `data-style` aplicado vía CSSOM. Un test recorre la página y falla si queda un atributo inline o si un `data-on*` nombra una función que la página no define. Lo que solo se ve en el navegador se comprueba en el navegador.
+**Implementación correcta**: `internal/web/handlers/dashboard.go` (primer `<script nonce>`: puente CSP, `MutationObserver` para el marcado que se inserta después); test `TestDashboard_NoInlineHandlersOrStyles` (mutante: devolver un `onclick=` lo hace fallar).
+**Ver**: PITF-087, PITF-110; 08-12-2026.
+
+## PITF-120: un parámetro entero concatenado como texto en SQL
+**Síntoma**: `GET /api/v1/audit/cadence` devolvía 500 en cada llamada contra Postgres real (comprobado en el navegador el 08-12-2026). Ningún test lo vio: los tests del handler usan un repositorio falso.
+**Causa**: `ListAuditCadence` construía el intervalo con `($n || ' days')::interval`, con `$n` un `int`. pgx envía el parámetro tipado y Postgres no concatena un entero con texto.
+**Regla**: intervalos a partir de un número con `make_interval(days => $n)` (o `$n * interval '1 day'`), nunca concatenando texto. Cada consulta nueva en `internal/repo` o `internal/review` lleva un test de integración contra Postgres real.
+**Implementación correcta**: `internal/repo/audit.go` `ListAuditCadence`; `test/integration/review_integration_test.go` `TestAuditCadenceOnPostgres` (mutante: volver a la concatenación lo hace fallar).
+**Ver**: 08-12-2026.
 
 ## Template para nueva entrada
 Ver `.context/templates/pitfall.md`.

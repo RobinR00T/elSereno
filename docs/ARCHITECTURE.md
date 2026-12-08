@@ -85,7 +85,7 @@ flowchart TD
     MCPS -->|NDJSON file or| REPO
     MCPS -->|propose_finding_status| REV
     MCPS --> UNT
-    MUX -->|/reviews, /posture| REV
+    MUX -->|/reviews, /posture, /trend, /findings/export| REV
     MUX --> UNT
     REV --> PG
 
@@ -160,12 +160,12 @@ What the diagram does not show, because the code does not do it yet:
 | `internal/scanner` | Resolve, dedupe, per-host concurrency cap and retries around each probe. `CircuitBreaker` exists in the package but nothing wires it yet. |
 | `internal/scope` | Optional `scope.yaml`, applied with `--scope` by every network command (ranges, ports, protocols, dial blocked numbers). |
 | `internal/scoring` | Multi-factor scoring engine. |
-| `internal/triage` | Grouping (quick-wins, strategic). |
+| `internal/triage` | Grouping (quick-wins, strategic, utility, routine); one function for every caller. |
 | `internal/doctor` | Cross-platform preflight. |
 | `internal/wizard` | Interactive configuration wizard (huh). |
 | `internal/protocols/<name>` | Protocol plugins (35 in the default build, `elsereno plugins list`). |
 | `internal/inputs/{shodan,censys,nmapxml,list,stdin}` | Input adapters. |
-| `internal/outputs/{ndjson,csv,html,cef,syslog}` | Output adapters. |
+| `internal/outputs/{ndjson,csv,stix,sarif,markdown,html,cef,syslog,webhook,jira,githubissues}` | Output adapters. `markdown` renders the dashboard export; `sarif` also serves `scan --output-format sarif`. |
 | `internal/proxy` | TCP/UDP proxy framework. |
 | `internal/repl` | Generic REPL. |
 | `offensive/{write,exploits,harvest,dial,sandbox}` | Offensive build modules (build tag `offensive`). |

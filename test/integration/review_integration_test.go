@@ -13,6 +13,7 @@ import (
 
 	"local/elsereno/internal/config"
 	"local/elsereno/internal/db"
+	"local/elsereno/internal/repo"
 	"local/elsereno/internal/review"
 )
 
@@ -55,7 +56,14 @@ func TestReviewStoreOnPostgres(t *testing.T) {
 		}
 	}
 	mustExec(`INSERT INTO runs (id, started_at, status) VALUES ($1, $2, 'done')`, run, t0)
-	mustExec(`INSERT INTO targets (id, address, port) VALUES ($1, '192.0.2.77'::inet, 5900)`, target)
+	// A fresh documentation-range address per run, so the test can run
+	// again on the same database (targets are unique by address, port).
+	var ab [2]byte
+	if _, err := rand.Read(ab[:]); err != nil {
+		t.Fatal(err)
+	}
+	addr := fmt.Sprintf("198.18.%d.%d", ab[0], ab[1])
+	mustExec(`INSERT INTO targets (id, address, port) VALUES ($1, $2::inet, 5900)`, target, addr)
 	insertFinding := func(id string, at time.Time) {
 		mustExec(`INSERT INTO findings (id, run_id, target_id, protocol, severity, score, finding_hash, created_at, factors)
 VALUES ($1, $2, $3, 'vnc', 'high', 75, '\x00'::bytea, $4, '{}'::jsonb)`, id, run, target, at)
@@ -87,7 +95,7 @@ VALUES ($1, 'decision', 'fixed', 'mcp:test', 'mcp')`, f1)
 	found := false
 	for _, x := range pend {
 		if x.Proposal.ID == p.ID {
-			found = x.Address == "192.0.2.77" && x.Port == 5900 && x.Current == review.StatusOpen
+			found = x.Address == addr && x.Port == 5900 && x.Current == review.StatusOpen
 		}
 	}
 	if !found {
@@ -114,5 +122,53 @@ VALUES ($1, 'decision', 'fixed', 'mcp:test', 'mcp')`, f1)
 	}
 	if _, err := s.Posture(ctx); err != nil {
 		t.Fatalf("posture: %v", err)
+	}
+	// Exposures: the pair's newest finding (f2), reopened, with the first
+	// sighting of f1 and the address of the target.
+	ex, err := s.Exposures(ctx, false, 5000)
+	if err != nil {
+		t.Fatalf("exposures: %v", err)
+	}
+	var mine *review.Exposure
+	for i := range ex {
+		if ex[i].FindingID == f2 {
+			mine = &ex[i]
+		}
+	}
+	if mine == nil || mine.Status != review.StatusOpen || mine.Address != addr || mine.Port != 5900 ||
+		mine.FirstSeen.Sub(t0).Abs() > time.Microsecond || mine.Factors == nil {
+		t.Fatalf("exposure of f2: %+v", mine)
+	}
+	// Trend: the fix of today is counted and gives a high MTTR sample.
+	tr, err := s.Trend(ctx, 2)
+	if err != nil {
+		t.Fatalf("trend: %v", err)
+	}
+	if len(tr.Series) != 2 || tr.Series[1].Fixed < 1 || tr.MTTR["high"].Samples < 1 || tr.MTTR["high"].Hours <= 0 {
+		t.Fatalf("trend: %+v", tr)
+	}
+}
+
+// TestAuditCadenceOnPostgres: the cadence query binds days as an int.
+// Until 08-12-2026 it built the interval with `$1 || ' days'` and every
+// call failed with "unable to encode 7 into text format".
+func TestAuditCadenceOnPostgres(t *testing.T) {
+	if os.Getenv("DATABASE_URL") == "" && os.Getenv("ELSERENO_TEST_DB") == "" {
+		t.Skip("set DATABASE_URL or ELSERENO_TEST_DB to enable")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool, err := db.New(ctx, dsn(), config.TLSAuto, 2)
+	if err != nil {
+		t.Fatalf("db.New: %v", err)
+	}
+	defer pool.Close()
+	if err := db.MigrateUp(ctx, pool); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	for _, et := range []string{"", "proxy_allowlist_reload"} {
+		if _, err := repo.ListAuditCadence(ctx, pool, et, 7); err != nil {
+			t.Fatalf("ListAuditCadence(%q, 7): %v", et, err)
+		}
 	}
 }

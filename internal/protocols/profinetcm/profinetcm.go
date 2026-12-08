@@ -40,16 +40,25 @@ func (p *Plugin) Metadata() core.PluginMetadata {
 	}
 }
 
+// errNonPNIO marks a reply from the target that is not a PNIO-CM
+// answer: the only error Probe turns into a finding.
+var errNonPNIO = errors.New("non-PNIO reply")
+
 // Probe implements core.Protocol.
 func (p *Plugin) Probe(ctx context.Context, target core.Target) (*core.Finding, error) {
 	r, err := p.Lookup(ctx, target)
 	switch {
+	case errors.Is(err, errNonPNIO):
+		// Something answered from the target, but not PNIO-CM: low.
+		return buildFinding(target, err.Error(), 30, false), nil
 	case err != nil:
-		return buildFinding(target, err.Error(), 30), nil
+		// No reply (silent or closed port) or a local socket error:
+		// nothing seen, nothing to score (PITF-117).
+		return nil, err
 	case r.PType != wire.PTypeResponse:
-		return buildFinding(target, fmt.Sprintf("DCE/RPC endpoint answered (ptype %d), PNIO interface not confirmed", r.PType), 55), nil
+		return buildFinding(target, fmt.Sprintf("DCE/RPC endpoint answered (ptype %d), PNIO interface not confirmed", r.PType), 55, true), nil
 	}
-	return buildFinding(target, "PROFINET IO device: "+r.Annotation, 80), nil
+	return buildFinding(target, "PROFINET IO device: "+r.Annotation, 80, true), nil
 }
 
 // Lookup sends the EPM lookup and returns the classified reply.
@@ -88,7 +97,7 @@ func (p *Plugin) Lookup(ctx context.Context, target core.Target) (wire.Reply, er
 			continue
 		}
 		if cerr != nil {
-			return wire.Reply{}, fmt.Errorf("non-PNIO reply: %w", cerr)
+			return wire.Reply{}, fmt.Errorf("%w: %w", errNonPNIO, cerr)
 		}
 		return r, nil
 	}
@@ -108,13 +117,20 @@ func (failClosed) Handle(_ context.Context, _ io.ReadWriter, _ io.ReadWriter) er
 	return fmt.Errorf("profinet-cm: no proxy (UDP DCE/RPC with ephemeral reply ports)")
 }
 
-func buildFinding(target core.Target, note string, capability int) *core.Finding {
+// buildFinding scores a reply. dcerpc is true when the target spoke
+// DCE/RPC (a PNIO answer or a reject); a reply that is not DCE/RPC
+// carries neither the PROFINET risk nor its impact (PITF-117).
+func buildFinding(target core.Target, note string, capability int, dcerpc bool) *core.Finding {
+	risk, auth, impact := 75, 85, 75 // PROFINET IO: controller-to-device I/O, no authentication in CM
+	if !dcerpc {
+		risk, auth, impact = 20, 50, 20
+	}
 	factors := map[string]int{
-		"protocol_risk": 75, // PROFINET IO: controller-to-device I/O, no authentication in CM
+		"protocol_risk": risk,
 		"exposure":      75,
-		"auth_state":    85,
+		"auth_state":    auth,
 		"capability":    capability,
-		"impact_class":  75,
+		"impact_class":  impact,
 		"cve_exposure":  10, // qualitative: CVEs are keyed to the order number, matched elsewhere (PITF-070)
 	}
 	score := scoring.ScoreDefault(factors)

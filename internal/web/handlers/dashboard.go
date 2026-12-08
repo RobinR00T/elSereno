@@ -212,6 +212,17 @@ const overviewHTML = `<!doctype html>
   .badge.default { background: var(--accent-soft); color: var(--accent); }
   .badge.warn { background: #fef3c7; color: #92400e; }
   code.untrusted { white-space: pre-wrap; overflow-wrap: anywhere; }
+  a.btn-link { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--border); padding: .15rem .55rem; border-radius: 6px; text-decoration: none; font-size: .85rem; }
+  a.btn-link:hover { text-decoration: underline; }
+  .export-row { display: flex; margin-top: .5rem; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+  .trend-chart svg { width: 100%; height: 140px; display: block; margin: .5rem 0; }
+  .trend-chart rect.critical { fill: #dc2626; }
+  .trend-chart rect.high     { fill: #ea580c; }
+  .trend-chart rect.medium   { fill: #d97706; }
+  .trend-chart rect.low      { fill: #059669; }
+  .trend-chart rect.info     { fill: #6b7280; }
+  .trend-chart rect.fixed    { fill: #2563eb; }
+  .trend-chart line          { stroke: var(--border); }
   td.actor code.untrusted { white-space: nowrap; }
   #review-form { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
   .badge.offensive { background: #fee2e2; color: var(--danger); }
@@ -343,15 +354,15 @@ const overviewHTML = `<!doctype html>
 </style>
 </head>
 <body>
-<header style="display: flex; justify-content: space-between; align-items: start;">
+<header data-style="display: flex; justify-content: space-between; align-items: start;">
   <div>
     <h1>{{.Title}}</h1>
     <div class="meta"><span class="ok-dot"></span>Overview · refreshed {{.GeneratedAt}}</div>
   </div>
   <!-- v2.50: theme toggle. Cycles through auto → light → dark. -->
-  <button type="button" id="theme-toggle" onclick="cycleTheme()"
+  <button type="button" id="theme-toggle" data-onclick="cycleTheme()"
     title="Toggle theme: auto (OS) → light → dark"
-    style="border: 1px solid var(--border); background: var(--panel); color: var(--ink); padding: 0.4em 0.8em; border-radius: 6px; cursor: pointer; font-size: 0.85em; align-self: start;">
+    data-style="border: 1px solid var(--border); background: var(--panel); color: var(--ink); padding: 0.4em 0.8em; border-radius: 6px; cursor: pointer; font-size: 0.85em; align-self: start;">
     🌓 auto
   </button>
 </header>
@@ -439,6 +450,40 @@ const overviewHTML = `<!doctype html>
           <tr class="empty"><td colspan="5">loading…</td></tr>
         </tbody>
       </table>
+      <div class="row export-row">
+        <span class="sub">Export what is open now:</span>
+        <a class="btn-link" href="/api/v1/findings/export?format=sarif" download title="SARIF 2.1.0: one result per target and protocol, with review_status.">SARIF</a>
+        <a class="btn-link" href="/api/v1/findings/export?format=markdown" download title="Markdown report for a ticket or a wiki page.">Markdown</a>
+        <span class="sub">· every review state:</span>
+        <a class="btn-link" href="/api/v1/findings/export?format=sarif&amp;status=all" download>SARIF</a>
+        <a class="btn-link" href="/api/v1/findings/export?format=markdown&amp;status=all" download>Markdown</a>
+      </div>
+    </section>
+
+    <section class="panel" id="trend-panel">
+      <h2>Trend <span class="sub" id="trend-sub">loading…</span></h2>
+      <div class="sub">
+        Per UTC day: target/protocol pairs seen for the first time
+        (bars up, by severity) and fixed decisions (bars down). MTTR is
+        the mean time from first sighting to the first fixed decision,
+        over pairs fixed in the window (<code>/api/v1/trend</code>).
+      </div>
+      <label class="sub">Window
+        <select id="trend-days" data-onchange="renderTrend()">
+          <option value="7">7 days</option>
+          <option value="30" selected>30 days</option>
+          <option value="90">90 days</option>
+        </select>
+      </label>
+      <div id="trend-chart" class="trend-chart"></div>
+      <table id="mttr-table">
+        <thead>
+          <tr><th>Severity</th><th>MTTR</th><th>Fixed pairs (samples)</th></tr>
+        </thead>
+        <tbody id="mttr-body">
+          <tr class="empty"><td colspan="3">loading…</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <section class="panel" id="reviews-panel">
@@ -517,7 +562,7 @@ const overviewHTML = `<!doctype html>
         live feed and, with a database, the Findings and Runs panels.
         Backed by <code>POST/GET /api/v1/scans/</code>.
       </div>
-      <form id="scan-submit-form" onsubmit="return submitScan(event);" style="margin: 0.5em 0; display: flex; flex-wrap: wrap; gap: 0.5em; align-items: end;">
+      <form id="scan-submit-form" data-onsubmit="return submitScan(event);" data-style="margin: 0.5em 0; display: flex; flex-wrap: wrap; gap: 0.5em; align-items: end;">
         <label>input:
           <input type="text" id="scan-input" placeholder="list:targets.txt | stdin | internetdb:192.0.2.10" size="40" required />
         </label>
@@ -530,25 +575,25 @@ const overviewHTML = `<!doctype html>
           <input type="number" id="scan-default-port" min="0" max="65535" value="0" size="6" />
         </label>
         <button type="submit">Submit</button>
-        <button type="button" onclick="toggleBulkPanel()" id="scan-bulk-toggle" class="sub">Bulk…</button>
-        <span id="scan-submit-status" class="sub" style="margin-left: 0.5em;"></span>
+        <button type="button" data-onclick="toggleBulkPanel()" id="scan-bulk-toggle" class="sub">Bulk…</button>
+        <span id="scan-submit-status" class="sub" data-style="margin-left: 0.5em;"></span>
       </form>
 
       <!-- v1.69: bulk submit panel. Hidden by default; the
            Bulk… button toggles it. Shares plugin + default-port
            with the single-submit form so the operator sets them
            once. -->
-      <div id="scan-bulk-panel" style="display: none; margin: 0.5em 0; padding: 0.5em; border: 1px dashed #888; border-radius: 4px;">
-        <div class="sub" style="margin-bottom: 0.5em;">
+      <div id="scan-bulk-panel" data-style="display: none; margin: 0.5em 0; padding: 0.5em; border: 1px dashed #888; border-radius: 4px;">
+        <div class="sub" data-style="margin-bottom: 0.5em;">
           One input per line. Plugin(s) + default port are
           taken from the form above. Capped at 200 inputs per
           submit; partial failures (empty lines, malformed
           inputs) are reported in the response.
         </div>
         <textarea id="scan-bulk-inputs" rows="6" cols="60"
-          placeholder="list:t1.txt&#10;list:t2.txt&#10;internetdb:file:ips.txt" style="font-family: monospace;"></textarea>
-        <div style="margin-top: 0.5em; display: flex; gap: 0.5em; align-items: center;">
-          <button type="button" onclick="bulkSubmitScan()">Bulk submit</button>
+          placeholder="list:t1.txt&#10;list:t2.txt&#10;internetdb:file:ips.txt" data-style="font-family: monospace;"></textarea>
+        <div data-style="margin-top: 0.5em; display: flex; gap: 0.5em; align-items: center;">
+          <button type="button" data-onclick="bulkSubmitScan()">Bulk submit</button>
           <span id="scan-bulk-status" class="sub"></span>
         </div>
       </div>
@@ -585,14 +630,14 @@ const overviewHTML = `<!doctype html>
       </div>
       <!-- v1.95: bulk pause/resume for planned maintenance. -->
       <!-- v1.97: export links for DR backup. -->
-      <div style="margin: 0.4em 0; display: flex; gap: 0.4em; align-items: center;">
-        <button type="button" onclick="bulkScheduleEnable(false)" title="Disable every schedule (writes audit per state change).">Pause All</button>
-        <button type="button" onclick="bulkScheduleEnable(true)" title="Re-enable every schedule.">Resume All</button>
+      <div data-style="margin: 0.4em 0; display: flex; gap: 0.4em; align-items: center;">
+        <button type="button" data-onclick="bulkScheduleEnable(false)" title="Disable every schedule (writes audit per state change).">Pause All</button>
+        <button type="button" data-onclick="bulkScheduleEnable(true)" title="Re-enable every schedule.">Resume All</button>
         <a class="btn-link" href="/api/v1/schedules/export?format=csv" download title="Download all schedules as CSV.">Export CSV</a>
         <a class="btn-link" href="/api/v1/schedules/export?format=ndjson" download title="Download all schedules as NDJSON (round-trip restore via POST).">Export NDJSON</a>
         <span id="schedule-bulk-status" class="sub"></span>
       </div>
-      <form id="schedule-submit-form" onsubmit="return submitSchedule(event);" style="margin: 0.5em 0; display: flex; flex-wrap: wrap; gap: 0.5em; align-items: end;">
+      <form id="schedule-submit-form" data-onsubmit="return submitSchedule(event);" data-style="margin: 0.5em 0; display: flex; flex-wrap: wrap; gap: 0.5em; align-items: end;">
         <label>name:
           <input type="text" id="schedule-name" placeholder="every-6h" size="20" required />
         </label>
@@ -604,7 +649,7 @@ const overviewHTML = `<!doctype html>
             list="scan-plugin-options" autocomplete="off" />
         </label>
         <label>cadence:
-          <select id="schedule-cadence-mode" onchange="onScheduleCadenceModeChange()">
+          <select id="schedule-cadence-mode" data-onchange="onScheduleCadenceModeChange()">
             <option value="interval" selected>interval</option>
             <option value="cron">cron</option>
           </select>
@@ -612,10 +657,10 @@ const overviewHTML = `<!doctype html>
         <label id="schedule-interval-label">interval (s):
           <input type="number" id="schedule-interval" min="60" max="604800" value="3600" size="8" />
         </label>
-        <label id="schedule-cron-label" style="display: none;">cron:
+        <label id="schedule-cron-label" data-style="display: none;">cron:
           <input type="text" id="schedule-cron" placeholder="0 2 * * * | @daily" size="22" />
         </label>
-        <label id="schedule-timezone-label" style="display: none;">timezone:
+        <label id="schedule-timezone-label" data-style="display: none;">timezone:
           <input type="text" id="schedule-timezone" placeholder="UTC | America/New_York" size="20" autocomplete="off" />
         </label>
         <label title="v1.89+ per-schedule audit retention override. 0 = inherit global --audit-retention-days.">audit days:
@@ -625,24 +670,24 @@ const overviewHTML = `<!doctype html>
           <input type="text" id="schedule-tags" placeholder="prod,critical,net-team" size="24" autocomplete="off" />
         </label>
         <button type="submit" id="schedule-submit-button">Create</button>
-        <button type="button" id="schedule-cancel-button" onclick="cancelEditSchedule()" style="display: none;">Cancel</button>
-        <button type="button" id="schedule-preview-button" onclick="previewNextFire()" style="margin-left: 0.5em;">Preview next fire</button>
-        <span id="schedule-submit-status" class="sub" style="margin-left: 0.5em;"></span>
-        <div id="schedule-next-fire-preview" class="sub" style="margin-top: 0.3em;"></div>
-        <div id="schedule-merge-view" style="display: none; margin-top: 0.5em; padding: 0.5em; border: 1px solid #c66; background: #fee;">
+        <button type="button" id="schedule-cancel-button" data-onclick="cancelEditSchedule()" data-style="display: none;">Cancel</button>
+        <button type="button" id="schedule-preview-button" data-onclick="previewNextFire()" data-style="margin-left: 0.5em;">Preview next fire</button>
+        <span id="schedule-submit-status" class="sub" data-style="margin-left: 0.5em;"></span>
+        <div id="schedule-next-fire-preview" class="sub" data-style="margin-top: 0.3em;"></div>
+        <div id="schedule-merge-view" data-style="display: none; margin-top: 0.5em; padding: 0.5em; border: 1px solid #c66; background: #fee;">
           <strong>Schedule was modified by another operator.</strong>
           <div class="sub">Pick a side per field (mine = your pending edit · server = freshly fetched value):</div>
-          <ul id="schedule-merge-diff" style="margin: 0.3em 0; list-style: none; padding-left: 0;"></ul>
-          <button type="button" id="schedule-apply-selected-button" onclick="applySelectedMerge()">Apply selected (per-field)</button>
-          <button type="button" id="schedule-accept-server-button" onclick="acceptServerSchedule()" style="margin-left: 0.5em;">Take server (discard my edits)</button>
-          <button type="button" id="schedule-force-overwrite-button" onclick="forceOverwriteSchedule()" style="margin-left: 0.5em;">Force overwrite (re-submit ignoring If-Match)</button>
+          <ul id="schedule-merge-diff" data-style="margin: 0.3em 0; list-style: none; padding-left: 0;"></ul>
+          <button type="button" id="schedule-apply-selected-button" data-onclick="applySelectedMerge()">Apply selected (per-field)</button>
+          <button type="button" id="schedule-accept-server-button" data-onclick="acceptServerSchedule()" data-style="margin-left: 0.5em;">Take server (discard my edits)</button>
+          <button type="button" id="schedule-force-overwrite-button" data-onclick="forceOverwriteSchedule()" data-style="margin-left: 0.5em;">Force overwrite (re-submit ignoring If-Match)</button>
         </div>
       </form>
       <!-- v2.28: bulk tag-rename form. POSTs to v2.16
            /api/v1/schedules/tags/rename and refreshes
            the cloud + table on success. -->
-      <form id="schedule-tag-rename-form" onsubmit="return submitTagRename(event);"
-            style="margin: 0.3em 0; display: flex; gap: 0.3em; align-items: baseline; flex-wrap: wrap;">
+      <form id="schedule-tag-rename-form" data-onsubmit="return submitTagRename(event);"
+            data-style="margin: 0.3em 0; display: flex; gap: 0.3em; align-items: baseline; flex-wrap: wrap;">
         <span class="sub">Rename tag:</span>
         <label>from
           <input type="text" id="tag-rename-from" size="12" required
@@ -655,23 +700,23 @@ const overviewHTML = `<!doctype html>
             placeholder="production" />
         </label>
         <button type="submit">Rename</button>
-        <span id="tag-rename-status" class="sub" style="margin-left:0.4em;"></span>
+        <span id="tag-rename-status" class="sub" data-style="margin-left:0.4em;"></span>
       </form>
       <!-- v2.6: tag-cloud widget. Populated from
            /api/v1/schedules/tags. Clicking a chip toggles a
            ?tag= filter on the schedules table.
            v2.19: Shift+Click adds/removes from multi-select. -->
-      <div id="schedule-tag-cloud" style="margin: 0.4em 0; display: flex; flex-wrap: wrap; gap: 0.3em; align-items: baseline;">
-        <span class="sub" style="margin-right: 0.4em;">Filter by tag (Shift+Click for multi-select):</span>
-        <span id="schedule-tag-cloud-chips" style="display: inline-flex; flex-wrap: wrap; gap: 0.3em;"></span>
-        <label style="margin-left: 0.4em;">op:
-          <select id="schedule-tag-filter-op" onchange="onScheduleTagFilterOpChange()">
+      <div id="schedule-tag-cloud" data-style="margin: 0.4em 0; display: flex; flex-wrap: wrap; gap: 0.3em; align-items: baseline;">
+        <span class="sub" data-style="margin-right: 0.4em;">Filter by tag (Shift+Click for multi-select):</span>
+        <span id="schedule-tag-cloud-chips" data-style="display: inline-flex; flex-wrap: wrap; gap: 0.3em;"></span>
+        <label data-style="margin-left: 0.4em;">op:
+          <select id="schedule-tag-filter-op" data-onchange="onScheduleTagFilterOpChange()">
             <option value="and">AND (all of)</option>
             <option value="or" selected>OR (any of)</option>
             <option value="not_in">NOT IN (none of)</option>
           </select>
         </label>
-        <button type="button" id="schedule-tag-cloud-clear" onclick="clearScheduleTagFilter()" style="display: none; margin-left: 0.4em;">Clear filter</button>
+        <button type="button" id="schedule-tag-cloud-clear" data-onclick="clearScheduleTagFilter()" data-style="display: none; margin-left: 0.4em;">Clear filter</button>
       </div>
       <table id="schedules-table">
         <thead>
@@ -691,10 +736,10 @@ const overviewHTML = `<!doctype html>
           <tr class="empty"><td colspan="9">loading…</td></tr>
         </tbody>
       </table>
-      <div id="schedule-audit-view" style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
-        <h3 style="margin: 0 0 0.3em;">Audit history</h3>
+      <div id="schedule-audit-view" data-style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
+        <h3 data-style="margin: 0 0 0.3em;">Audit history</h3>
         <div class="sub" id="schedule-audit-subtitle"></div>
-        <table id="schedule-audit-table" style="margin-top: 0.3em;">
+        <table id="schedule-audit-table" data-style="margin-top: 0.3em;">
           <thead>
             <tr><th>When</th><th>Who</th><th>Event</th><th>Changes</th></tr>
           </thead>
@@ -702,20 +747,20 @@ const overviewHTML = `<!doctype html>
             <tr class="empty"><td colspan="4">loading…</td></tr>
           </tbody>
         </table>
-        <button type="button" id="schedule-audit-close-button" onclick="closeAuditView()" style="margin-top: 0.3em;">Close</button>
+        <button type="button" id="schedule-audit-close-button" data-onclick="closeAuditView()" data-style="margin-top: 0.3em;">Close</button>
       </div>
       <!-- v2.14 (+v2.44 depth control): per-schedule clones view.
            Loaded on demand from /api/v1/schedules/{id}/clones?depth=N. -->
-      <div id="schedule-clones-view" style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
-        <h3 style="margin: 0 0 0.3em;">Clone descendants</h3>
+      <div id="schedule-clones-view" data-style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
+        <h3 data-style="margin: 0 0 0.3em;">Clone descendants</h3>
         <div class="sub" id="schedule-clones-subtitle"></div>
-        <div style="margin: 0.3em 0; display: flex; gap: 0.4em; align-items: center;">
+        <div data-style="margin: 0.3em 0; display: flex; gap: 0.4em; align-items: center;">
           <label>depth:
-            <input type="number" id="schedule-clones-depth" min="1" max="10" value="3" size="3" onchange="reloadClones()" />
+            <input type="number" id="schedule-clones-depth" min="1" max="10" value="3" size="3" data-onchange="reloadClones()" />
           </label>
           <span class="sub" id="schedule-clones-summary"></span>
         </div>
-        <table id="schedule-clones-table" style="margin-top: 0.3em; width: 100%;">
+        <table id="schedule-clones-table" data-style="margin-top: 0.3em; width: 100%;">
           <thead>
             <tr><th>Depth</th><th>Name</th><th>ID</th><th>Operator</th><th>Created</th></tr>
           </thead>
@@ -723,40 +768,40 @@ const overviewHTML = `<!doctype html>
             <tr class="empty"><td colspan="5">loading…</td></tr>
           </tbody>
         </table>
-        <button type="button" onclick="closeClonesView()" style="margin-top: 0.3em;">Close</button>
+        <button type="button" data-onclick="closeClonesView()" data-style="margin-top: 0.3em;">Close</button>
       </div>
       <!-- v2.13: per-schedule sparkline panel. Loaded on demand
            from /api/v1/schedules/{id}/stats/timeseries. -->
-      <div id="schedule-sparkline-view" style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
-        <h3 style="margin: 0 0 0.3em;">Run-rate sparkline</h3>
+      <div id="schedule-sparkline-view" data-style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
+        <h3 data-style="margin: 0 0 0.3em;">Run-rate sparkline</h3>
         <div class="sub" id="schedule-sparkline-subtitle"></div>
-        <div style="margin: 0.3em 0; display: flex; gap: 0.4em; align-items: center; flex-wrap: wrap;">
+        <div data-style="margin: 0.3em 0; display: flex; gap: 0.4em; align-items: center; flex-wrap: wrap;">
           <label>bucket:
-            <select id="schedule-sparkline-bucket" onchange="reloadSparkline()">
+            <select id="schedule-sparkline-bucket" data-onchange="reloadSparkline()">
               <option value="hour">hour</option>
               <option value="day" selected>day</option>
               <option value="week">week</option>
             </select>
           </label>
           <label>days:
-            <input type="number" id="schedule-sparkline-days" min="1" max="365" value="7" size="4" onchange="reloadSparkline()" />
+            <input type="number" id="schedule-sparkline-days" min="1" max="365" value="7" size="4" data-onchange="reloadSparkline()" />
           </label>
           <span class="sub" id="schedule-sparkline-summary"></span>
         </div>
-        <div id="schedule-sparkline-svg" style="margin-top: 0.3em; min-height: 80px;"></div>
-        <div style="margin-top: 0.3em; display: flex; gap: 0.4em; align-items: center;">
-          <span class="sub"><span style="display:inline-block;width:0.8em;height:0.8em;background:#36c;border-radius:0.1em;vertical-align:middle;"></span> total runs</span>
-          <span class="sub"><span style="display:inline-block;width:0.8em;height:0.8em;background:#c33;border-radius:0.1em;vertical-align:middle;"></span> failed</span>
-          <span class="sub"><span style="display:inline-block;width:0.8em;height:0.8em;background:#393;border-radius:0.1em;vertical-align:middle;"></span> findings (avg/bucket)</span>
+        <div id="schedule-sparkline-svg" data-style="margin-top: 0.3em; min-height: 80px;"></div>
+        <div data-style="margin-top: 0.3em; display: flex; gap: 0.4em; align-items: center;">
+          <span class="sub"><span data-style="display:inline-block;width:0.8em;height:0.8em;background:#36c;border-radius:0.1em;vertical-align:middle;"></span> total runs</span>
+          <span class="sub"><span data-style="display:inline-block;width:0.8em;height:0.8em;background:#c33;border-radius:0.1em;vertical-align:middle;"></span> failed</span>
+          <span class="sub"><span data-style="display:inline-block;width:0.8em;height:0.8em;background:#393;border-radius:0.1em;vertical-align:middle;"></span> findings (avg/bucket)</span>
         </div>
-        <button type="button" onclick="closeSparklineView()" style="margin-top: 0.3em;">Close</button>
+        <button type="button" data-onclick="closeSparklineView()" data-style="margin-top: 0.3em;">Close</button>
       </div>
       <!-- v1.92: per-schedule run history. Loaded on demand from
            /api/v1/schedules/{id}/runs. Empty until openRunsView fires. -->
-      <div id="schedule-runs-view" style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
-        <h3 style="margin: 0 0 0.3em;">Run history</h3>
+      <div id="schedule-runs-view" data-style="display: none; margin-top: 0.6em; padding: 0.5em; border: 1px solid #aaa; background: #f6f6f6;">
+        <h3 data-style="margin: 0 0 0.3em;">Run history</h3>
         <div class="sub" id="schedule-runs-subtitle"></div>
-        <table id="schedule-runs-table" style="margin-top: 0.3em;">
+        <table id="schedule-runs-table" data-style="margin-top: 0.3em;">
           <thead>
             <tr><th>When</th><th>State</th><th>Job ID</th><th>Findings</th><th>Targets</th></tr>
           </thead>
@@ -764,9 +809,9 @@ const overviewHTML = `<!doctype html>
             <tr class="empty"><td colspan="5">loading…</td></tr>
           </tbody>
         </table>
-        <div style="margin-top: 0.3em; display: flex; gap: 0.4em;">
-          <button type="button" id="schedule-runs-more-button" onclick="loadMoreRuns()" style="display: none;">Load more</button>
-          <button type="button" id="schedule-runs-close-button" onclick="closeRunsView()">Close</button>
+        <div data-style="margin-top: 0.3em; display: flex; gap: 0.4em;">
+          <button type="button" id="schedule-runs-more-button" data-onclick="loadMoreRuns()" data-style="display: none;">Load more</button>
+          <button type="button" id="schedule-runs-close-button" data-onclick="closeRunsView()">Close</button>
         </div>
       </div>
     </section>
@@ -795,7 +840,7 @@ const overviewHTML = `<!doctype html>
         Loaded from <code>/api/v1/audit</code>. Filter by event_type or actor.
         Tombstoned rows show as <em>[redacted]</em>; the chain entry stays.
       </div>
-      <form id="audit-filter" onsubmit="return refreshAudit(event);" style="margin: 0.5em 0;">
+      <form id="audit-filter" data-onsubmit="return refreshAudit(event);" data-style="margin: 0.5em 0;">
         <label>event_type:
           <select id="audit-event-type">
             <option value="">- any -</option>
@@ -840,7 +885,7 @@ const overviewHTML = `<!doctype html>
         rediscovered exposures land in <em>persisting</em>, fixed
         ones in <em>resolved</em>, fresh ones in <em>new</em>.
       </div>
-      <form id="diff-form" onsubmit="return runDiff(event);" style="margin: 0.5em 0;">
+      <form id="diff-form" data-onsubmit="return runDiff(event);" data-style="margin: 0.5em 0;">
         <label>Old run: <input type="text" id="diff-old" size="36" placeholder="run id" required></label>
         &nbsp;
         <label>New run: <input type="text" id="diff-new" size="36" placeholder="run id" required></label>
@@ -892,6 +937,57 @@ const overviewHTML = `<!doctype html>
   ElSereno &mdash; ICS/OT exposure auditor &middot; Live SSE connected to <code>/api/v1/stream</code>; full reload every 2 min as fallback.
 </footer>
 
+<script nonce="{{.CSPNonce}}">
+// CSP bridge. The page is served with script-src/style-src 'nonce-…'
+// and no 'unsafe-inline', so the browser drops on*="…" handlers and
+// style="…" attributes. Markup carries them as data-on<event>="fn(args)"
+// and data-style="…" instead: one delegated listener per event calls
+// the named global function (no eval: args may only be this.dataset.<k>,
+// event, true or false), and data-style is copied through the CSSOM,
+// which the CSP allows. A MutationObserver covers markup inserted later.
+(function () {
+  var CALL = /^\s*(return\s+)?([A-Za-z_$][\w$]*)\((.*)\)\s*;?\s*$/;
+  function arg(tok, el, ev) {
+    tok = tok.trim();
+    if (tok === "event") return ev;
+    if (tok === "true") return true;
+    if (tok === "false") return false;
+    var m = /^this\.dataset\.([A-Za-z][\w]*)$/.exec(tok);
+    if (m) return el.dataset[m[1]];
+    throw new Error("data-on: unsupported argument " + tok);
+  }
+  function dispatch(ev) {
+    var key = "on" + ev.type;
+    var el = ev.target && ev.target.closest ? ev.target.closest("[data-" + key + "]") : null;
+    if (!el) return;
+    var m = CALL.exec(el.dataset[key] || "");
+    if (!m || typeof window[m[2]] !== "function") {
+      console.error("data-" + key + ": no handler for", el.dataset[key]);
+      return;
+    }
+    var args = m[3].trim() === "" ? [] : m[3].split(",").map(function (t) { return arg(t, el, ev); });
+    var r = window[m[2]].apply(el, args);
+    if (m[1] && r === false) ev.preventDefault();
+  }
+  ["click", "submit", "change", "contextmenu"].forEach(function (t) {
+    document.addEventListener(t, dispatch);
+  });
+  function applyStyles(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.dataset && root.dataset.style !== undefined && !root.__styled) {
+      root.style.cssText = root.dataset.style; root.__styled = true;
+    }
+    root.querySelectorAll("[data-style]").forEach(function (el) {
+      if (el.__styled) return;
+      el.style.cssText = el.dataset.style; el.__styled = true;
+    });
+  }
+  applyStyles(document.documentElement);
+  new MutationObserver(function (muts) {
+    muts.forEach(function (m) { m.addedNodes.forEach(applyStyles); });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+})();
+</script>
 <script nonce="{{.CSPNonce}}">
 (function () {
   var feed = document.getElementById("feed");
@@ -1061,6 +1157,76 @@ const overviewHTML = `<!doctype html>
       if (sub) sub.textContent = "error: " + e.message;
     });
   }
+  // Trend: every value drawn is a number or a date ElSereno computed;
+  // still escaped, and the SVG is built from numbers only.
+  var TREND_SEVS = ["critical", "high", "medium", "low", "info"];
+  function fmtHours(h) {
+    if (h < 1) return Math.round(h * 60) + " min";
+    if (h < 48) return h.toFixed(1) + " h";
+    return (h / 24).toFixed(1) + " d";
+  }
+  function renderTrend() {
+    var sel = document.getElementById("trend-days");
+    var days = sel ? parseInt(sel.value, 10) || 30 : 30;
+    fetchJSON("/api/v1/trend?days=" + days).then(function (res) {
+      var chart = document.getElementById("trend-chart");
+      var sub = document.getElementById("trend-sub");
+      var body = document.getElementById("mttr-body");
+      if (!chart || !body) return;
+      if (res.unavailable) {
+        sub.textContent = "backend unavailable";
+        chart.textContent = "";
+        body.innerHTML = '<tr class="empty"><td colspan="3">backend unavailable (no DATABASE_URL)</td></tr>';
+        return;
+      }
+      var d = res.data || {};
+      var series = d.series || [];
+      var totalNew = 0, totalFixed = 0, maxUp = 1, maxDown = 1;
+      series.forEach(function (p) {
+        var n = 0;
+        TREND_SEVS.forEach(function (s) { n += (p.new || {})[s] || 0; });
+        totalNew += n; totalFixed += p.fixed || 0;
+        maxUp = Math.max(maxUp, n); maxDown = Math.max(maxDown, p.fixed || 0);
+      });
+      sub.textContent = "backlog " + (d.open || 0) + " open · last " + (d.days || days) +
+        " days: " + totalNew + " new, " + totalFixed + " fixed";
+      var W = 600, H = 140, mid = 90, up = 80, down = 40;
+      var bw = series.length ? W / series.length : W;
+      var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="new and fixed findings per day">' +
+        '<line x1="0" y1="' + mid + '" x2="' + W + '" y2="' + mid + '"></line>';
+      series.forEach(function (p, i) {
+        var x = i * bw + 1, w = Math.max(bw - 2, 1), y = mid;
+        TREND_SEVS.forEach(function (s) {
+          var n = (p.new || {})[s] || 0;
+          if (!n) return;
+          var h = n / maxUp * up;
+          y -= h;
+          svg += '<rect class="' + s + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '"><title>' +
+            escText(p.date + ": " + n + " new " + s) + '</title></rect>';
+        });
+        if (p.fixed) {
+          var fh = p.fixed / maxDown * down;
+          svg += '<rect class="fixed" x="' + x.toFixed(1) + '" y="' + mid + '" width="' + w.toFixed(1) + '" height="' + fh.toFixed(1) + '"><title>' +
+            escText(p.date + ": " + p.fixed + " fixed") + '</title></rect>';
+        }
+      });
+      chart.innerHTML = svg + '</svg>';
+      var mttr = d.mttr || {};
+      var rows = TREND_SEVS.filter(function (s) { return mttr[s]; });
+      if (rows.length === 0) {
+        body.innerHTML = '<tr class="empty"><td colspan="3">nothing fixed in this window</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(function (s) {
+        return '<tr><td><span class="sev-chip ' + escText(s) + '">' + escText(s) + '</span></td>' +
+          '<td>' + escText(fmtHours(mttr[s].hours || 0)) + '</td><td>' + escText(mttr[s].samples || 0) + '</td></tr>';
+      }).join("");
+    }).catch(function (e) {
+      var sub = document.getElementById("trend-sub");
+      if (sub) sub.textContent = "error: " + e.message;
+    });
+  }
+  window.renderTrend = renderTrend; // data-onchange on #trend-days
   function renderReviews() {
     fetchJSON("/api/v1/reviews/pending").then(function (res) {
       var body = document.getElementById("reviews-body");
@@ -1119,7 +1285,7 @@ const overviewHTML = `<!doctype html>
     }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + ": " + t); });
       if (status) status.textContent = btn.dataset.review + "d · " + btn.dataset.status;
-      renderReviews(); renderPosture();
+      renderReviews(); renderPosture(); renderTrend();
     }).catch(function (e) {
       if (status) status.textContent = "error: " + e.message;
     });
@@ -1355,7 +1521,7 @@ const overviewHTML = `<!doctype html>
         var action = "";
         if (state === "queued" || state === "running") {
           action = '<button type="button" data-job-id="' + escAttr(j.id) +
-            '" onclick="cancelScan(this.dataset.jobId)">Cancel</button>';
+            '" data-onclick="cancelScan(this.dataset.jobId)">Cancel</button>';
         } else {
           action = '<span class="sub">' + escText(j.error ? "err" : "-") + '</span>';
         }
@@ -1591,27 +1757,27 @@ const overviewHTML = `<!doctype html>
           // consistent UI.
           var action =
             '<button type="button" data-sched-id="' + escAttr(s.id) +
-            '" onclick="beginEditSchedule(this.dataset.schedId)">Edit</button>' +
+            '" data-onclick="beginEditSchedule(this.dataset.schedId)">Edit</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
             '" data-sched-action="' + toggleAction +
-            '" onclick="toggleSchedule(this.dataset.schedId, this.dataset.schedAction)">' +
+            '" data-onclick="toggleSchedule(this.dataset.schedId, this.dataset.schedAction)">' +
             toggleLabel + '</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
             '" data-sched-name="' + escAttr(s.name || s.id) +
-            '" onclick="openAuditView(this.dataset.schedId, this.dataset.schedName)">History</button>' +
+            '" data-onclick="openAuditView(this.dataset.schedId, this.dataset.schedName)">History</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
             '" data-sched-name="' + escAttr(s.name || s.id) +
-            '" onclick="openRunsView(this.dataset.schedId, this.dataset.schedName)">Runs</button>' +
+            '" data-onclick="openRunsView(this.dataset.schedId, this.dataset.schedName)">Runs</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
             '" data-sched-name="' + escAttr(s.name || s.id) +
-            '" onclick="openSparklineView(this.dataset.schedId, this.dataset.schedName)">Sparkline</button>' +
+            '" data-onclick="openSparklineView(this.dataset.schedId, this.dataset.schedName)">Sparkline</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
             '" data-sched-name="' + escAttr(s.name || s.id) +
-            '" onclick="openClonesView(this.dataset.schedId, this.dataset.schedName)">Clones</button>' +
+            '" data-onclick="openClonesView(this.dataset.schedId, this.dataset.schedName)">Clones</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
-            '" onclick="cloneSchedule(this.dataset.schedId)">Clone</button>' +
+            '" data-onclick="cloneSchedule(this.dataset.schedId)">Clone</button>' +
             ' <button type="button" data-sched-id="' + escAttr(s.id) +
-            '" onclick="deleteSchedule(this.dataset.schedId)">Delete</button>';
+            '" data-onclick="deleteSchedule(this.dataset.schedId)">Delete</button>';
           // v2.6: tag chips per row. Empty array → "-".
           // Each chip is clickable: sets the global filter
           // to that tag (operator drills into "show me only
@@ -1621,10 +1787,10 @@ const overviewHTML = `<!doctype html>
             tagsHTML = s.tags.map(function (t) {
               // v2.27: same context-menu plumbing on row chips.
               return '<button type="button" class="tag-chip" data-tag="' + escAttr(t) +
-                '" onclick="setScheduleTagFilter(this.dataset.tag, event)"' +
-                ' oncontextmenu="return setScheduleTagExclude(this.dataset.tag, event)"' +
+                '" data-onclick="setScheduleTagFilter(this.dataset.tag, event)"' +
+                ' data-oncontextmenu="return setScheduleTagExclude(this.dataset.tag, event)"' +
                 ' title="Click = filter · Shift+Click = multi · Right-click = exclude"' +
-                ' style="background:#dde; border:1px solid #99c; border-radius:0.6em; padding:0.05em 0.5em; margin-right:0.2em; cursor:pointer; font-size:0.85em;">' +
+                ' data-style="background:#dde; border:1px solid #99c; border-radius:0.6em; padding:0.05em 0.5em; margin-right:0.2em; cursor:pointer; font-size:0.85em;">' +
                 escText(t) + '</button>';
             }).join("");
           }
@@ -1924,7 +2090,7 @@ const overviewHTML = `<!doctype html>
             return '<li data-field="' + escAttr(d.field) + '">' +
               '<code>' + escText(d.field) + '</code>: ' +
               '<label><input type="radio" name="' + rowName + '" value="mine" checked> mine=<code>' + escText(d.mine) + '</code></label> · ' +
-              '<label style="margin-left: 0.5em;"><input type="radio" name="' + rowName + '" value="server"> server=<code>' + escText(d.server) + '</code></label>' +
+              '<label data-style="margin-left: 0.5em;"><input type="radio" name="' + rowName + '" value="server"> server=<code>' + escText(d.server) + '</code></label>' +
               '</li>';
           }).join("");
         }
@@ -2157,7 +2323,7 @@ const overviewHTML = `<!doctype html>
           return raw;
         }
         if (e.event_type === "delete") {
-          eventBadgeHTML = '<span style="background:#c33;color:#fff;padding:0.1em 0.5em;border-radius:0.3em;font-weight:bold;">DELETED</span>';
+          eventBadgeHTML = '<span data-style="background:#c33;color:#fff;padding:0.1em 0.5em;border-radius:0.3em;font-weight:bold;">DELETED</span>';
           var preDelete = parsePayload(e.payload_before);
           if (preDelete) {
             diffHTML = '<span class="sub">pre-delete snapshot:</span> ' +
@@ -2167,7 +2333,7 @@ const overviewHTML = `<!doctype html>
             diffHTML = '<span class="sub">(no pre-delete snapshot)</span>';
           }
         } else if (e.event_type === "cloned_from") {
-          eventBadgeHTML = '<span style="background:#28a;color:#fff;padding:0.1em 0.5em;border-radius:0.3em;font-weight:bold;">CLONED FROM</span>';
+          eventBadgeHTML = '<span data-style="background:#28a;color:#fff;padding:0.1em 0.5em;border-radius:0.3em;font-weight:bold;">CLONED FROM</span>';
           var src = parsePayload(e.payload_before);
           if (src) {
             diffHTML = '<span class="sub">source:</span> ' +
@@ -2182,7 +2348,7 @@ const overviewHTML = `<!doctype html>
           if (!diff.length) {
             diffHTML = '<span class="sub">(no field-level changes)</span>';
           } else {
-            diffHTML = '<ul class="audit-diff" style="margin: 0; padding-left: 1em;">' +
+            diffHTML = '<ul class="audit-diff" data-style="margin: 0; padding-left: 1em;">' +
               diff.map(function (d) {
                 return '<li><code>' + escText(d.field) + '</code>: <code>' +
                   escText(d.before) + '</code> → <code>' + escText(d.after) + '</code></li>';
@@ -2229,7 +2395,7 @@ const overviewHTML = `<!doctype html>
       if (runsFilterSince || runsFilterUntil) {
         sub += " · filtered " + (runsFilterSince || "-") +
           " → " + (runsFilterUntil || "-") +
-          ' <button type="button" onclick="clearRunsFilter()" style="font-size:0.85em;">clear filter</button>';
+          ' <button type="button" data-onclick="clearRunsFilter()" data-style="font-size:0.85em;">clear filter</button>';
         subtitle.innerHTML = sub;
       } else {
         subtitle.textContent = sub;
@@ -2554,14 +2720,14 @@ const overviewHTML = `<!doctype html>
       }
       hitRects.push(
         '<rect x="' + rx.toFixed(1) + '" y="0" width="' + rw.toFixed(1) +
-        '" height="' + h + '" fill="transparent" style="cursor:pointer;"' +
+        '" height="' + h + '" fill="transparent" data-style="cursor:pointer;"' +
         ' data-since="' + escAttr(sinceISO) + '"' +
         ' data-until="' + escAttr(untilISO) + '"' +
-        ' onclick="drillSparklineBucket(this.dataset.since, this.dataset.until)">' +
+        ' data-onclick="drillSparklineBucket(this.dataset.since, this.dataset.until)">' +
         '<title>' + escAttr(tip) + '</title></rect>'
       );
     }
-    var html = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" style="width: 100%; height: 80px; border: 1px solid #ccc; background: #fafafa;">' +
+    var html = '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" data-style="width: 100%; height: 80px; border: 1px solid #ccc; background: #fafafa;">' +
       '<line x1="0" y1="' + midY + '" x2="' + w + '" y2="' + midY + '" stroke="#eee" stroke-width="1"/>' +
       '<path d="' + pathRuns + '" stroke="#36c" stroke-width="2" fill="none"><title>total runs (max ' + maxRuns + ')</title></path>' +
       '<path d="' + pathFailed + '" stroke="#c33" stroke-width="1.5" fill="none"><title>failed (max ' + maxFailed + ')</title></path>' +
@@ -2878,10 +3044,10 @@ const overviewHTML = `<!doctype html>
           var fg = isActive ? "#fff" : "#333";
           // v2.27: oncontextmenu (right-click) → exclude.
           return '<button type="button" class="tag-chip" data-tag="' + escAttr(tc.tag) +
-            '" onclick="setScheduleTagFilter(this.dataset.tag, event)"' +
-            ' oncontextmenu="return setScheduleTagExclude(this.dataset.tag, event)"' +
+            '" data-onclick="setScheduleTagFilter(this.dataset.tag, event)"' +
+            ' data-oncontextmenu="return setScheduleTagExclude(this.dataset.tag, event)"' +
             ' title="Click = filter · Shift+Click = multi · Right-click = exclude (not_in)"' +
-            ' style="background:' + bg + '; color:' + fg + '; border:1px solid #99c; border-radius:0.6em; padding:0.05em 0.5em; cursor:pointer; font-size:0.85em;">' +
+            ' data-style="background:' + bg + '; color:' + fg + '; border:1px solid #99c; border-radius:0.6em; padding:0.05em 0.5em; cursor:pointer; font-size:0.85em;">' +
             escText(tc.tag) + ' (' + tc.count + ')</button>';
         }).join("");
         var clearBtn = document.getElementById("schedule-tag-cloud-clear");
@@ -3061,6 +3227,8 @@ const overviewHTML = `<!doctype html>
   // Expose cancelScan + submitScan + bulk helpers as page
   // globals so the inline onclick + onsubmit handlers find them.
   window.cancelScan = cancelScan;
+  window.refreshAudit = refreshAudit; // data-onsubmit on #audit-filter
+  window.runDiff = runDiff;           // data-onsubmit on #diff-form
   window.submitScan = submitScan;
   window.toggleBulkPanel = toggleBulkPanel;
   window.bulkSubmitScan = bulkSubmitScan;
@@ -3175,7 +3343,7 @@ const overviewHTML = `<!doctype html>
 
   // Initial load.
   renderTriage(); renderFindings(); renderRuns(); refreshAudit(); renderReloadCadence();
-  renderPosture(); renderReviews();
+  renderPosture(); renderReviews(); renderTrend();
   renderScans();
   renderSchedules();
 
@@ -3186,7 +3354,7 @@ const overviewHTML = `<!doctype html>
   function scheduleRefresh() {
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(function () {
-      renderTriage(); renderFindings(); renderRuns(); renderPosture();
+      renderTriage(); renderFindings(); renderRuns(); renderPosture(); renderTrend();
       refreshTimer = null;
     }, 500);
   }

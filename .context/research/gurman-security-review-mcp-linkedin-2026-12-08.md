@@ -1,5 +1,5 @@
 ---
-status: fases 1 y 2 construidas el 08-12-2026 (sin commit); tendencia/MTTR y exportar desde la vista, pendientes
+status: fases 1 y 2 construidas el 08-12-2026 (commit 226b28a); tendencia/MTTR y exportar desde la vista, construidos el mismo día (sin commit)
 date: 2026-12-08
 source: LinkedIn, post de "Gurman K" (lnkd.in/p/eFwMuhEr; slug con id 7535610903560482816, la página enlaza urn:li:activity:7535610904554663936), que comparte github.com/cyr-ius/security-review (Apache 2.0, Python + Angular)
 ---
@@ -69,9 +69,12 @@ estados con propuesta y decisión; `scan --output-format sarif` y
 `--fail-on`; API de revisión y paneles Posture y Review queue. Cambio
 frente a la propuesta: la auditoría de revisiones va en una tabla
 propia de solo inserción (migración 00023, como la de schedules), no
-en tipos de evento nuevos del enum `event_type`. Quedan fuera: la
-tendencia y el MTTR por severidad, y exportar SARIF o Markdown desde la
-vista.
+en tipos de evento nuevos del enum `event_type`. La tendencia y el MTTR
+por severidad (`GET /api/v1/trend`, panel Trend) y exportar SARIF o
+Markdown desde la vista (`GET /api/v1/findings/export`) se construyeron
+después, el mismo 08-12-2026. El MTTR va de la primera vez que se vio un
+par target y protocolo a su primera decisión `fixed`; no hay tool
+`trend` en el MCP.
 
 ## Decisiones y riesgos antes de construir
 

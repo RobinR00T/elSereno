@@ -988,7 +988,20 @@ elsereno fingerprint probe --plugin opcuahttps --target 10.0.0.5:4843 --json
 ### 7.12 `triage`
 
 Agrupa findings en buckets: quick-win / strategic / utility /
-routine. Útil para priorizar.
+routine. Útil para priorizar. Gana el primero que encaja:
+
+| Bucket      | Regla |
+|-------------|-------|
+| `quick_win` | critical o high, y `auth_state` ≥ 90 (el servicio no pide autenticación) |
+| `strategic` | critical e `impact_class` ≥ 60 |
+| `utility`   | info o low, y `banner`/`atmodem` o `impact_class` < 20 |
+| `routine`   | el resto |
+
+`auth_state` es un factor de riesgo como los demás: alto es peor. Hasta
+el 08-12-2026 la regla pedía `auth_state` ≤ 10, una escala al revés que
+ningún plugin usa, y `quick_win` no salía nunca; un critical sin
+autenticación caía en `strategic`. `scan`, `triage`, `explain`, la API
+y el dashboard usan la misma función (`triage.BucketFindings`).
 
 **Flag importante:**
 
@@ -1698,6 +1711,14 @@ Tras `elsereno serve`, abre `http://127.0.0.1:8787`. Verás:
 - **Posture** (desde el 08-12-2026): el finding más reciente por target
   y protocolo, contado por severidad y estado de revisión. Un finding
   marcado fixed vuelve a contar como open si un scan posterior lo ve.
+  Debajo, cuatro enlaces descargan lo expuesto en SARIF 2.1.0 o en
+  Markdown, solo lo abierto o todo (`/api/v1/findings/export`).
+- **Trend** (desde el 08-12-2026): por día UTC, los pares target y
+  protocolo vistos por primera vez, por severidad, y las decisiones
+  `fixed`; debajo, el MTTR por severidad (de la primera vez que se vio
+  el par a su primera decisión fixed, sobre los pares arreglados dentro
+  de la ventana, con el número de muestras) y el backlog abierto.
+  Ventana de 7, 30 (por defecto) o 90 días.
 - **Review queue** (desde el 08-12-2026): las propuestas de estado de un
   asistente (`mcp serve`, §7.29), de mayor score a menor. Approve pone
   el estado propuesto; Reject deja el actual; las dos contestan la
@@ -2322,9 +2343,23 @@ peticiones seguidas a `/api/v1/health` desde loopback devuelven `200
 | GET    | `/api/v1/findings/{id}/reviews`   | Historial de revisión de un finding y su estado actual. Viewer. |
 | POST   | `/api/v1/findings/{id}/review`    | Decisión: `{"status", "reason", "proposal_id"?}`. Operator; 401 sin identidad, 409 si la propuesta ya se contestó. |
 | GET    | `/api/v1/posture`                 | Expuesto ahora por severidad y estado, y propuestas en cola. Viewer. |
+| GET    | `/api/v1/findings/export`         | Lo expuesto como fichero: `?format=sarif\|markdown`, `?status=open\|all` (por defecto open), `?limit=` 1..5000. Viewer. |
+| GET    | `/api/v1/trend`                   | Nuevos por día y severidad, fixed por día, MTTR por severidad y backlog (`?days=` 1..365, por defecto 30). Viewer. |
 
 `reason` y `actor` salen envueltos como dato no confiable
-(`{"untrusted", "flags"}`). Sin `DATABASE_URL` las cuatro dan 503.
+(`{"untrusted", "flags"}`). Sin `DATABASE_URL` las seis dan 503.
+
+El export es el finding más reciente de cada target y protocolo con su
+estado efectivo; lleva `Content-Disposition: attachment` y
+`Cache-Control: no-store`. El SARIF añade a cada resultado
+`review_status` y `first_seen` en `properties`; el Markdown es un resumen
+por severidad y estado y una tabla. Ningún campo es texto del equipo.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  'http://127.0.0.1:8787/api/v1/findings/export?format=markdown&status=open' -o expuesto.md
+curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8787/api/v1/trend?days=30'
+```
 
 ### Audit + Cadence
 

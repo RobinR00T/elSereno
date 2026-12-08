@@ -37,7 +37,9 @@ Findings can go to CI as SARIF 2.1.0 with an exit-code gate (`scan
 (`elsereno mcp serve`): read-only tools, with device-written text
 returned as flagged data. The assistant can only propose a finding
 status; a person approves or rejects it in the dashboard's review
-queue.
+queue. The dashboard also draws the trend (new and fixed per day, mean
+time to remediate per severity) and exports what is exposed as SARIF or
+Markdown.
 
 Named after the *sereno*, the Spanish night watchman who carried a keyring
 able to open every portal in the neighbourhood.

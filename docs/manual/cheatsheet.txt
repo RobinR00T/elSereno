@@ -175,6 +175,9 @@ GET /api/v1/stream                       # SSE live (v1.1)
 GET /api/v1/findings?severity=high       # v1.2, requires DB
 GET /api/v1/runs?limit=20                # v1.2
 GET /api/v1/triage                       # v1.2
+GET /api/v1/posture                      # needs DATABASE_URL
+GET /api/v1/findings/export?format=sarif&status=open   # or markdown, all
+GET /api/v1/trend?days=30                # new/fixed per day, MTTR
 GET /healthz  /readyz                    # probes
 GET /admin/security                      # self-audit panel
 

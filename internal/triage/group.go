@@ -14,11 +14,23 @@ const (
 	BucketRoutine   = "routine"
 )
 
+// NoAuthThreshold is the auth_state at or above which a finding
+// counts as "no authentication" for quick_win. Plugins score
+// auth_state as risk (higher = worse): 90-95 means the protocol has
+// none; 85 means auth exists but is often not enforced, which is not
+// enough to promise a quick fix.
+const NoAuthThreshold = 90
+
 // Group places a finding into a triage bucket.
 //
-//   - quick_win:  severity in {critical, high} AND no auth configured
-//     on the target (auth_state == 0), remediated fast
-//     because the fix is usually "turn on auth".
+//   - quick_win:  severity in {critical, high} AND no authentication
+//     on the target (auth_state >= NoAuthThreshold), remediated
+//     fast because the fix is usually "turn on auth".
+//     auth_state is a risk factor like the others: higher is
+//     worse, 90-95 is what plugins set for a protocol with no
+//     authentication at all (FINS, SRTP, ATG), 50 for auth
+//     enforced. Before 08-12-2026 this read auth_state <= 10,
+//     the inverse scale, so no plugin finding ever landed here.
 //   - strategic:  severity == critical AND impact_class > 60
 //     matters for long-horizon remediation plans.
 //   - utility:    severity in {info, low} AND the finding surfaces
@@ -38,7 +50,7 @@ func Group(f core.Finding) string {
 	impact, okI := f.Factors["impact_class"]
 
 	if f.Severity == core.SeverityCritical || f.Severity == core.SeverityHigh {
-		if okA && authState <= 10 {
+		if okA && authState >= NoAuthThreshold {
 			return BucketQuickWin
 		}
 	}

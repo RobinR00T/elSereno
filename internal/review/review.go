@@ -157,6 +157,12 @@ type Store interface {
 	Pending(ctx context.Context, limit int) ([]Pending, error)
 	// Posture summarises the current exposure.
 	Posture(ctx context.Context) (Posture, error)
+	// Exposures lists the newest finding per target and protocol with
+	// its effective status, highest score first; onlyOpen keeps status
+	// open. limit is clamped by ClampExport.
+	Exposures(ctx context.Context, onlyOpen bool, limit int) ([]Exposure, error)
+	// Trend returns the last days (ClampTrendDays) ending today, UTC.
+	Trend(ctx context.Context, days int) (Trend, error)
 }
 
 // Propose records an assistant's proposal. It never changes the state.
