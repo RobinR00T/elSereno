@@ -63,4 +63,5 @@ var attackRefs = map[string][]Ref{
 	"atmodem":        {attExtRemoteSvc},
 	"cwmp":           {attExtRemoteSvc},
 	"it-management":  {attRemoteServices},
+	"vnc":            {attRemoteServices},
 }

@@ -32,6 +32,13 @@ web dashboard. An opt-in offensive module
 individual dial gated by the [ADR-039](.context/decisions/039-offensive-architecture-triple-confirm.md)
 triple-confirm wrapper. Linux and macOS; Windows is vNext.
 
+Findings can go to CI as SARIF 2.1.0 with an exit-code gate (`scan
+--output-format sarif --fail-on high`), and to an AI assistant over MCP
+(`elsereno mcp serve`): read-only tools, with device-written text
+returned as flagged data. The assistant can only propose a finding
+status; a person approves or rejects it in the dashboard's review
+queue.
+
 Named after the *sereno*, the Spanish night watchman who carried a keyring
 able to open every portal in the neighbourhood.
 
@@ -147,10 +154,10 @@ transport policy behind the `--vault-passphrase-file` flag.
 
 ## Supported protocols
 
-The default build registers **37 plugins**: 32 in the default
-`discover`/`scan` sweep plus 5 opt-in deep probes that only run when
+The default build registers **38 plugins**: 32 in the default
+`discover`/`scan` sweep plus 6 opt-in deep probes that only run when
 named with `--plugin` (`s7-exposure`, `opcua-exposure`,
-`codesys-active`, `tristation`, `profinet-cm`). Run `elsereno plugins
+`codesys-active`, `tristation`, `profinet-cm`, `vnc`). Run `elsereno plugins
 list` for the authoritative list on your binary. `elsereno discover
 --it-ports` extends discovery with the IT management ports that sit one
 hop from an OT cell, `elsereno plaintext-check --list-ports` prints the port

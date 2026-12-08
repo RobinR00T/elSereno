@@ -26,9 +26,11 @@ ElSereno ships **three variants** in every release. Operators install the one th
 
 | Variant | Build tag | Binary name | Includes | Excludes | Size (stripped) |
 |---|---|---|---|---|---|
-| **default** | (none) | `elsereno` | All read-only verbs (scan, discover, explain, triage, audit, standards, …) + dashboard (`serve`) + TUI (`tui`) + 37 fingerprint plugins (32 in the default sweep + 5 opt-in deep probes) | offensive verbs (write/exploit/harvest/dial) | **23.0 MB** |
-| **offensive** | `offensive` | `elsereno-offensive` | Everything in default + writes/exploits/harvest/dial + `creds-check reuse`, behind triple-confirm fences | nothing | **23.7 MB** |
-| **mini** | `mini` | `elsereno-mini` | Everything in default minus the dashboard + OpenAPI machinery + TUI | `serve`, `api`, `tui` (stub error → use default) | **21.3 MB** |
+| **default** | (none) | `elsereno` | All read-only verbs (scan, discover, explain, triage, audit, standards, `mcp serve`, …) + dashboard (`serve`) + TUI (`tui`) + 38 fingerprint plugins (32 in the default sweep + 6 opt-in deep probes) | offensive verbs (write/exploit/harvest/dial) | **28.4 MB** |
+| **offensive** | `offensive` | `elsereno-offensive` | Everything in default + writes/exploits/harvest/dial + `creds-check reuse`, behind triple-confirm fences | nothing | **30.0 MB** |
+| **mini** | `mini` | `elsereno-mini` | Everything in default minus the dashboard + OpenAPI machinery + TUI | `serve`, `api`, `tui` (stub error → use default) | **25.5 MB** |
+
+Sizes: linux/amd64 snapshot binaries, measured 2026-12-08 (the MCP SDK added 2.3 MB to the default build: 26.0 -> 28.4 MB).
 
 ### Which variant?
 
@@ -285,6 +287,7 @@ docker run --rm elsereno doctor
 |---|---|---|---|---|
 | All scan/discover/audit verbs | ✅ | ✅ | ✅ | core functionality |
 | Dashboard + TUI | ✅ | ✅ | ✅ (default tag) | TUI excluded from mini |
+| `mcp serve` (MCP server for an AI assistant, stdio) | ✅ | ✅ | ✅ | v-next (08-12-2026); all three variants; read-only tools, proposals need `DATABASE_URL`; the review queue lives in the dashboard, so not in mini |
 | Offensive proxy listen + write/exploit | ✅ | ✅ | offensive tag image | triple-confirm fences |
 | seccomp-bpf sandbox for harvest / dial | ✅ | ❌ | ✅ | macOS uses sandbox_init via opt-in cgo build (v1.50+) |
 | macOS `sandbox_init(3)` (cgo-gated) | n/a | ✅ via `build-offensive-darwin-sandboxed` | n/a | v1.50+; NOT in release tarballs |

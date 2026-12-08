@@ -37,7 +37,7 @@ No future-phase work without owner approval.
 - Writes to ICS require `-tags offensive`. Dial/SMS require `-tags offensive`; recording delivery intent (`--disposition delivery-requested`) requires `--dial-allowed` (PITF-098). No command dials hardware yet (vNext). Numbers ≤3 digits blocked hard. Wardialing batch is vNext.
 - Sanitize target-controlled bytes via `internal/render.SafeBytes`.
 - Sanitize target-controlled strings via `internal/telemetry.SafeField`.
-- Postgres TLS required when not loopback (`database.tls_required`, enforced in `internal/db.New`; only the `db` commands open Postgres today).
+- Postgres TLS required when not loopback (`database.tls_required`, enforced in `internal/db.New`; Postgres is opened by the `db` commands, `serve` and `mcp serve` without `--findings`, all through `openPool`).
 - Randomness only from `crypto/rand`.
 - Subprocess only via `internal/exec.SafeCommand` with `CommandSpec{Name, Flags, Positional}`; the `--` separator is inserted deterministically.
 - Audit: tombstone purge preserves chain; compact inserts rebase marker and skips metadata entries (genesis/chain_rebase/purge_event). Design: `audit purge`/`compact`/`verify` are stubs that exit 69; `audit verify-file` is what runs.

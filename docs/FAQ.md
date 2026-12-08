@@ -11,7 +11,7 @@ preguntas rápidas con un párrafo de respuesta, ver el
 ### ¿Qué binario instalo: default, offensive o mini?
 
 - **default** (`elsereno`): el 90% de los casos. Scan
-  read-only, dashboard, TUI, 37 plugins. Lo que querés si
+  read-only, dashboard, TUI, 38 plugins. Lo que querés si
   no sabes cuál elegir.
 - **offensive** (`elsereno-offensive`): SÓLO si haces
   pen-test autorizado con escrituras a ICS. Activa los
@@ -364,6 +364,27 @@ No actualmente. El dashboard usa un token TTL=30d (default)
 asignado al primer operador. Multi-usuario con OIDC
 (Keycloak/Azure AD) + roles (viewer/analyst/admin) está
 en vNext.
+
+### ¿Puedo usar ElSereno con un asistente de IA (Claude, Copilot)?
+
+Sí, desde el 08-12-2026: `elsereno mcp serve` es un servidor MCP por
+stdio (MANUAL §7.29). El asistente lee findings, explica scores, agrupa
+con triage y mapea a normas; ninguna tool contacta un equipo. Lo único
+que escribe es una propuesta de estado (`fixed`, `accepted`,
+`false_positive`, `open`), que una persona aprueba o rechaza en el
+panel Review queue de `serve`. El asistente no puede cerrar un finding:
+lo impide el código y lo impide la base de datos.
+
+### ¿Un banner puede engañar al asistente?
+
+Lo intenta quien controle el equipo: un banner, un nombre de estación o
+un motivo de rechazo los escribe el equipo, no ElSereno. `mcp serve`
+devuelve todo texto que no escribió como `{"untrusted": ..., "flags":
+[...]}`, escapado y truncado, y marca `instruction_like` cuando parece
+una orden dirigida a un asistente; sus instrucciones le dicen que eso
+es dato. El dashboard muestra el motivo de la propuesta como texto, con
+el mismo aviso. Es una defensa por capas, no una garantía: la decisión
+sigue siendo de una persona.
 
 ---
 

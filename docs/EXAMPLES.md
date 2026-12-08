@@ -78,7 +78,7 @@ elsereno doctor
 dueño de los sistemas. `doctor` comprueba el entorno:
 
 ```text
-[OK]    go runtime, go1.26.10
+[OK]    go runtime, go1.26.11
 [OK]    platform, darwin/arm64
 [SKIP]  privileged scan, not root; not needed: scan and discover use ordinary TCP/UDP sockets
 [SKIP]  nmap, not on PATH; optional: elsereno never runs it, --input nmap:FILE reads XML made elsewhere
@@ -100,7 +100,7 @@ elsereno plugins list
 elsereno plugins ports
 ```
 
-`plugins list` da los 37 plugins del build por defecto, uno por línea,
+`plugins list` da los 38 plugins del build por defecto, uno por línea,
 con lo que hace cada uno. Los marcados *opt-in* (por ejemplo
 `s7-exposure` o `codesys-active`) no corren en un scan salvo que los
 pidas con `--plugin`. `plugins ports` es el índice inverso, puerto a
@@ -345,6 +345,32 @@ en STIX); el conjunto de columnas de CSV es un contrato estable, así que
 {"schema":"ndjson:v1","run_id":"","target_id":"","address":"127.0.0.1","port":5007,"protocol":"slmp","severity":"high","score":77,"factors":{"auth_state":95,"capability":75,"cve_exposure":45,"exposure":75,"impact_class":75,"protocol_risk":80},"created_at":"2026-10-27T15:17:26.730635Z","standards":[{"standard":"NIST SP 800-82 r4","table":"Table 16","vuln":"Use of unsecure OT protocols"},{"standard":"MITRE ATT&CK for ICS v20","table":"T0888","vuln":"Remote System Information Discovery"},{"standard":"MITRE ATT&CK for ICS v20","table":"T0836","vuln":"Modify Parameter"},{"standard":"ISA/IEC 62443-3-3","table":"SR 1.2","vuln":"Software process and device identification and authentication"},{"standard":"ISA/IEC 62443-3-3","table":"SR 2.1","vuln":"Authorization enforcement"},{"standard":"ISA/IEC 62443-3-3","table":"SR 5.1","vuln":"Network segmentation"},{"standard":"NIST CSF 2.0","table":"PR.AA-03","vuln":"Users, services, and hardware are authenticated"},{"standard":"NIST CSF 2.0","table":"PR.IR-01","vuln":"Networks and environments are protected from unauthorized logical access and usage"},{"standard":"DOE CIE","table":"Principle 3","vuln":"Secure Information Architecture"},{"standard":"DOE CIE","table":"Principle 5","vuln":"Layered Defenses"}],"vantage":"it-office-vlan"}
 ```
 
+### SARIF y puerta de CI
+
+`--output-format sarif` escribe un log SARIF 2.1.0 (una regla por
+protocolo, ubicación `tcp://dirección:puerto`) y `--fail-on <severidad>`
+sale con 3 cuando algún finding llega a ese umbral, después de escribir
+el fichero entero. Contra un servidor RFB de prueba en loopback que
+ofrece None:
+
+```bash
+elsereno scan --plugin vnc --input list:targets.txt --default-port 15910 \
+    --no-progress --output-format sarif --fail-on high --output scan.sarif
+echo "exit=$?"
+```
+
+```text
+scan complete: 1 findings (from 1 targets, 1 probes across 1 plugins)
+elsereno: --fail-on high: 1 findings at or above it
+exit=3
+```
+
+El resultado del log tiene `"ruleId": "elsereno/vnc"`, `"level":
+"error"`, `security-severity` `"7.5"` y el mensaje `vnc exposed on
+tcp://127.0.0.1:15910: severity high, score 75/100`. Con `--fail-on
+critical` el mismo scan sale con 0. El 3 no es de sysexits: CI distingue
+"encontró algo" de "no pudo correr" (1, 64-78).
+
 ## 8. Leer los findings: triage, explain, why, scoring
 
 `triage` agrupa los findings en cuatro cubos:
@@ -414,6 +440,30 @@ target.
 elsereno scoring example
 elsereno why 127.0.0.1:5007
 ```
+
+### Con un asistente de IA: mcp serve
+
+`elsereno mcp serve` deja que un asistente (Claude, Copilot) lea los
+findings por MCP sin tocar equipos. Con `--findings` sirve un NDJSON en
+solo lectura:
+
+```json
+{"command": "elsereno", "args": ["mcp", "serve", "--findings", "scan.ndjson"]}
+```
+
+Con el NDJSON del scan RFB de la sección 7, el servidor dice por stderr
+`elsereno mcp: serving scan.ndjson read-only (0 lines rejected)` y
+`posture` devuelve:
+
+```json
+{"counts": {"high": {"open": 1}}, "open": 1, "pending_proposals": 0, "source": "ndjson"}
+```
+
+`propose_finding_status` sobre un fichero se niega (`review: no review
+store (needs DATABASE_URL)`): las propuestas viven en Postgres, y una
+persona las aprueba o rechaza en el dashboard (sección 15). El asistente
+nunca cierra un finding. El texto que el servidor no escribió sale como
+`{"untrusted": ..., "flags": [...]}`.
 
 ## 9. Normas: standards
 
@@ -572,6 +622,26 @@ direcciones buscando tags escribibles.
 Para un PLC Siemens, `s7 probe --target <plc>:102` lee modelo, firmware y
 nivel de protección en una sola pasada, en solo lectura. El repo no trae
 simulador de S7, así que aquí no hay salida.
+
+Para un VNC, `vnc probe --target <host>:5900` dice si el servidor
+ofrece el tipo de seguridad None (entrar sin contraseña). Lee la versión
+RFB y la lista de tipos y cierra; no manda credencial. Salida contra un
+servidor de prueba en loopback que ofrece None, Tight y VNC
+Authentication:
+
+```text
+RFB server:               true
+Server version:           3.8
+Version sent:             3.8
+Security types offered:
+    1  None
+   16  Tight
+    2  VNC Authentication
+[!] EXPOSURE: the server offers security type None. Anyone who reaches this port gets the desktop without a password.
+```
+
+El repo no trae simulador de VNC: esa salida sale de un servidor de
+prueba de 6 líneas, no de un equipo real.
 
 Todos estos comandos aceptan `--scope`: un target fuera de scope se
 rechaza con 77 sin conectar.
@@ -816,6 +886,26 @@ todos los schedules para un backup.
 
 `/api/v1/findings` necesita Postgres (`--scan-store=db`). Con
 `--scan-store=memory` responde `findings backend unavailable`.
+
+Cola de revisión (necesita Postgres): las propuestas de un asistente se
+contestan con la identidad del operador. Sin `X-Operator` ni OIDC la
+decisión se rechaza con 401; una propuesta ya contestada da 409.
+
+```bash
+curl -s http://127.0.0.1:18787/api/v1/reviews/pending
+curl -s -X POST http://127.0.0.1:18787/api/v1/findings/<uuid>/review \
+    -H "X-Operator: alice" -H "Content-Type: application/json" \
+    -d '{"status":"accepted","reason":"diodo de datos verificado en planta","proposal_id":1}'
+curl -s http://127.0.0.1:18787/api/v1/posture
+```
+
+Estas tres llamadas no se han ejecutado contra Postgres en esta página
+(no había base de datos en la máquina donde se escribió): el flujo
+(pendiente, 401 sin operador, 201, 409 al repetir, postura) está
+cubierto por `internal/web/handlers/reviews_test.go` con el almacén en
+memoria, y el SQL por `test/integration/review_integration_test.go`,
+que corre en CI. Sin `DATABASE_URL` las cuatro rutas de revisión
+responden 503.
 
 La especificación OpenAPI 3.1 completa de la API:
 

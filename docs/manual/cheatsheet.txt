@@ -91,12 +91,18 @@ elsereno scan --input list:targets.txt --scope scope.yaml
 elsereno discover --auto 192.168.1.0/24 --format list \
   | elsereno scan --input list:-
 
-# Outputs: ndjson (default) | csv | stix, a stdout o --output FILE
+# Outputs: ndjson (default) | csv | stix | sarif, a stdout o --output FILE
 elsereno scan --input list:t.txt --output f.ndjson
 elsereno scan --input list:t.txt --output-format csv --output f.csv
 
 # STIX 2.1 bundle (v1.15+), feed MISP / OpenCTI / ThreatBus
 elsereno scan --input list:t.txt --output-format stix > findings.stix.json
+
+# CI: SARIF 2.1.0 + exit 3 si algun finding es high o mas
+elsereno scan --input list:t.txt --output-format sarif --output scan.sarif --fail-on high
+
+# Asistente de IA por MCP (solo lectura; propone, no decide)
+elsereno mcp serve --findings findings.ndjson
 
 
 ---- Protocol fingerprints (seleccion; plugins list da todos) ----
@@ -132,6 +138,8 @@ elsereno opcua probe-write --target plc:4840 --max-nodes 500
 # Cleartext transport: does the service negotiate TLS? (if so, also reports
 # TLS posture: deprecated TLS 1.0/1.1 accepted, expired cert)
 elsereno plaintext-check --target plc:502 --json
+# VNC: does it ask for a password? (reads RFB security types, sends no credential)
+elsereno vnc probe --target hmi:5900 --json
 # Opt-in scored Findings (DefaultPort 0: NOT in default scan/discover):
 elsereno fingerprint probe --plugin s7-exposure    --target plc:102  --json
 elsereno fingerprint probe --plugin opcua-exposure --target plc:4840 --json

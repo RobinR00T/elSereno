@@ -35,6 +35,7 @@ token-budget: 800
 | Red Lion / RLN | 789/tcp | v1.22 | implemented | [redlion.md](redlion.md) |
 | TriStation (SIS) | 1502/udp (opt-in) | unreleased | implemented | [tristation.md](tristation.md) |
 | PROFINET-CM | 34964/udp (opt-in) | unreleased | implemented | [profinet-cm.md](profinet-cm.md) |
+| VNC / RFB | 5900/tcp (opt-in) | unreleased | implemented | [vnc.md](vnc.md) |
 | banner/dictionary | many | F1 + F4 | implemented | [banner.md](banner.md) |
 
 ## Summary

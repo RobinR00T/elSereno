@@ -68,6 +68,25 @@ components:
         - name
         - template
       type: object
+    DecideFindingRequest:
+      additionalProperties: false
+      properties:
+        proposal_id:
+          description: The assistant proposal this decision answers.
+          type: integer
+        reason:
+          maxLength: 1000
+          type: string
+        status:
+          enum:
+            - open
+            - fixed
+            - accepted
+            - false_positive
+          type: string
+      required:
+        - status
+      type: object
     Envelope:
       properties:
         data: {}
@@ -363,6 +382,52 @@ paths:
       summary: List findings (DB-backed, cursor-paginated).
       tags:
         - findings
+  /api/v1/findings/{id}/review:
+    post:
+      description: 'Attributed to the OIDC identity, or X-Operator in dev mode; refused without one. proposal_id answers an assistant''s proposal: a proposal can be answered once. Events are append-only.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideFindingRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with the decision event.
+        "400":
+          description: Bad status, reason, id or unknown field.
+        "401":
+          description: No operator identity.
+        "404":
+          description: No such finding, or proposal not on this finding.
+        "409":
+          description: Proposal already decided.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: Decide a finding's status (operator).
+      tags:
+        - reviews
+  /api/v1/findings/{id}/reviews:
+    get:
+      description: Events oldest first; current is the newest decision, or open. Viewer role.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with current and events.
+        "400":
+          description: id is not a UUID.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: Review history of one finding and its current status.
+      tags:
+        - reviews
   /api/v1/health:
     get:
       responses:
@@ -429,6 +494,38 @@ paths:
       summary: List plugins registered in this build.
       tags:
         - plugins
+  /api/v1/posture:
+    get:
+      description: Newest finding per target and protocol, counted by severity and current status (fixed reverts to open when the finding is seen again after the decision), plus pending proposals. Viewer role.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with counts, open and pending.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: Current exposure by severity and review status.
+      tags:
+        - reviews
+  /api/v1/reviews/pending:
+    get:
+      description: 'Query param limit (1..200, default 50). Each item has the proposal, the finding it is about and its current status. Reason and actor are wrapped as untrusted data: {"untrusted": "...", "flags": [...]}; flags include instruction_like and role_markup. Viewer role.'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with the pending proposals.
+        "400":
+          description: limit is not a positive integer.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: Proposals waiting for a person, highest score first.
+      tags:
+        - reviews
   /api/v1/runs:
     get:
       description: 'Query params: status, started_after (RFC3339), limit (1..100, default 20).'

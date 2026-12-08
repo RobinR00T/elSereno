@@ -9,6 +9,7 @@ import (
 
 	"local/elsereno/internal/core"
 	"local/elsereno/internal/repo"
+	"local/elsereno/internal/review"
 	"local/elsereno/internal/scanorch"
 	"local/elsereno/internal/web/auth"
 	"local/elsereno/internal/web/openapi"
@@ -55,6 +56,11 @@ type APIV1Deps struct {
 	// IdleConns / AcquireDuration to size their fleet under
 	// load.
 	PoolStatter PoolStatter
+	// Reviews backs the review queue and posture (/reviews/pending,
+	// /findings/{id}/reviews, /findings/{id}/review, /posture). Nil
+	// with a Querier → review.PGStore on that Querier; nil without
+	// one → 503.
+	Reviews review.Store
 }
 
 // PoolStatter is the minimum surface the pool-health endpoint
@@ -157,7 +163,24 @@ func APIV1(deps APIV1Deps) http.Handler {
 	mux.Handle("GET /api/v1/scans/{id}", wrapWithRole(v, auth.RoleViewer, scansHandler))
 	mux.Handle("POST /api/v1/scans/{id}/cancel", wrapWithRole(v, auth.RoleOperator, scansHandler))
 	mountScheduleRoutes(mux, deps)
+	mountReviewRoutes(mux, deps)
 	return mux
+}
+
+// mountReviewRoutes registers the review queue and posture. Reads are
+// viewer; a decision is operator. Assistants never reach these routes:
+// they propose through `elsereno mcp serve`, and the database refuses
+// a decision whose source is mcp.
+func mountReviewRoutes(mux *http.ServeMux, deps APIV1Deps) {
+	s := deps.Reviews
+	if s == nil && deps.Querier != nil {
+		s = review.PGStore{Q: deps.Querier}
+	}
+	v := deps.AuthVerifier
+	mux.Handle("GET /api/v1/reviews/pending", wrapWithRole(v, auth.RoleViewer, ReviewsPending(s)))
+	mux.Handle("GET /api/v1/findings/{id}/reviews", wrapWithRole(v, auth.RoleViewer, FindingReviews(s)))
+	mux.Handle("POST /api/v1/findings/{id}/review", wrapWithRole(v, auth.RoleOperator, DecideFinding(s)))
+	mux.Handle("GET /api/v1/posture", wrapWithRole(v, auth.RoleViewer, Posture(s)))
 }
 
 // mountScheduleRoutes (v2.16+, v2.40 role-aware) registers

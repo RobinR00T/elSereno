@@ -48,6 +48,24 @@ func SeverityFromScore(score int) Severity {
 	}
 }
 
+// SeverityRank orders severities: info 0, low 1, medium 2, high 3,
+// critical 4; -1 for anything else.
+func SeverityRank(s Severity) int {
+	switch s {
+	case SeverityInfo:
+		return 0
+	case SeverityLow:
+		return 1
+	case SeverityMedium:
+		return 2
+	case SeverityHigh:
+		return 3
+	case SeverityCritical:
+		return 4
+	}
+	return -1
+}
+
 // Confidence expresses reliability of a finding or fingerprint in [0,100].
 type Confidence uint8
 
@@ -103,4 +121,9 @@ const (
 	ExitNoPerm ExitCode = 77
 	// ExitConfig (EX_CONFIG) indicates a configuration error.
 	ExitConfig ExitCode = 78
+	// ExitFindingsAtThreshold is not a sysexits code: `scan --fail-on`
+	// returns it when the scan completed and at least one finding is at
+	// or above the threshold, so CI can tell "found something" (3)
+	// from "failed to run" (1, 64-78).
+	ExitFindingsAtThreshold ExitCode = 3
 )

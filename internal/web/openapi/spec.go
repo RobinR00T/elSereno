@@ -129,6 +129,7 @@ func specPaths() []Path {
 	paths = append(paths, inputPreviewSpecPaths()...)
 	paths = append(paths, schedulesSpecPaths()...)
 	paths = append(paths, schedulesBulkSpecPaths()...)
+	paths = append(paths, reviewSpecPaths()...)
 	return paths
 }
 
@@ -598,6 +599,9 @@ func specComponents() map[string]Schema {
 	}
 	// v1.98+: schedule-domain strict schemas.
 	for k, v := range scheduleSchemas() {
+		out[k] = v
+	}
+	for k, v := range reviewSchemas() {
 		out[k] = v
 	}
 	return out

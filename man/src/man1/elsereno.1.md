@@ -94,6 +94,16 @@ The default-build subcommand list is below. Run
 **lint**
 :   Validate **elsereno.yaml** and optional **scope.yaml**.
 
+**mcp**
+:   **mcp serve** runs a Model Context Protocol server on stdin/stdout
+    for an AI assistant. Six read-only tools (findings, score, triage,
+    standards, posture) and **propose_finding_status**, which records a
+    proposal that a person accepts or rejects in the dashboard: the
+    assistant never decides. No tool contacts a device. Text the server
+    did not write is returned under an "untrusted" key with flags.
+    `--findings <file>` serves an NDJSON file read-only; without it,
+    **DATABASE_URL**.
+
 **modbus**
 :   **modbus monitor --file**: passive, offline; reports the writes and
     mutating diagnostics in a Modbus/TCP frame stream (one hex frame per
@@ -110,8 +120,8 @@ The default-build subcommand list is below. Run
 
 **plugins**
 :   Manage protocol plugins. **plugins list** prints the
-    compiled-in set (37 in the default build: 32 in the default sweep
-    plus 5 opt-in deep probes).
+    compiled-in set (38 in the default build: 32 in the default sweep
+    plus 6 opt-in deep probes).
 
 **discover**
 :   `discover --auto <CIDR>` runs a TCP-connect sweep across
@@ -158,8 +168,11 @@ The default-build subcommand list is below. Run
     `--probe-timeout <dur>` bounds each probe attempt, connect and
     reads together (default 0: each plugin's own deadlines); an
     attempt cut short leaves no finding and counts as a timeout.
-    `--output-format` accepts `ndjson`, `csv` and `stix` (STIX 2.1
-    bundle for MISP / OpenCTI / ThreatBus, v1.15+); `--output
+    `--output-format` accepts `ndjson`, `csv`, `stix` (STIX 2.1
+    bundle for MISP / OpenCTI / ThreatBus, v1.15+) and `sarif` (SARIF
+    2.1.0, one rule per protocol, location tcp://addr:port); `--fail-on
+    <severity>` exits 3 after a completed scan when any finding is at or
+    above it (every finding is still written); `--output
     <file>` writes to a file instead of stdout. To probe one
     plugin on another port, use **fingerprint probe**.
     **--vantage <label>** records the observation point on every
@@ -186,7 +199,10 @@ The default-build subcommand list is below. Run
     with **DATABASE_URL**, to the runs and findings tables. Jobs run
     at the pace of `--profile`, `--inter-probe-delay` and
     `--max-conns-per-host`, as in **scan**; the per-host slots, the
-    pause and the overall rate are shared by every job of the process.
+    pause and the overall rate are shared by every job of the process. With **DATABASE_URL**, the
+    Review queue and Posture panels show assistant proposals from **mcp
+    serve** for a person to approve or reject (OIDC identity, or
+    X-Operator in dev mode).
 
 **standards**
 :   Prints the mapping from plugins to the security-standard
@@ -217,6 +233,11 @@ The default-build subcommand list is below. Run
 
 **version**
 :   Print binary version, commit, and build date.
+
+**vnc**
+:   Read-only VNC (RFB) check: **probe** reads the security types the
+    server offers before any credential and flags type 1 (None, no
+    password). It never sends a credential.
 
 **why**
 :   Explain the scoring posture for a target.
@@ -323,6 +344,10 @@ Seven of the 18 write-gated proxies accept the `--allow-file
 
 `1`
 :   error (also an unknown flag or a missing argument).
+
+`3`
+:   **scan --fail-on**: the scan completed and at least one finding is at
+    or above the threshold. Not a sysexits code.
 
 `64`
 :   usage error, *EX_USAGE* (also a name given as **--target** to a

@@ -52,6 +52,8 @@ qué orden, con qué argumentos**.
    25. [Probes de exposición profunda](#725-probes-de-exposición-profunda-read-only-y-trazabilidad)
    26. [modbus monitor, escrituras en una captura](#726-modbus-monitor)
    27. [tristation, SIS Triconex (pasivo y activo)](#727-tristation)
+   28. [vnc, ¿pide contraseña el VNC?](#728-vnc)
+   29. [mcp serve, findings para un asistente de IA](#729-mcp-serve)
 8. [El dashboard web](#8-el-dashboard-web)
 9. [Workflows típicos](#9-workflows-típicos)
 10. [Troubleshooting](#10-troubleshooting)
@@ -379,7 +381,7 @@ sólo está admitido para CI / cron con rationale documentado.
 
 | Variant       | Binary name           | Incluye                                                 | Excluye                          | Tamaño   |
 |---------------|-----------------------|---------------------------------------------------------|----------------------------------|----------|
-| **default**   | `elsereno`            | scan, discover, dashboard, TUI, 37 plugins read-only    | writes / dial / harvest          | ~23.2 MB |
+| **default**   | `elsereno`            | scan, discover, dashboard, TUI, 38 plugins read-only    | writes / dial / harvest          | ~23.2 MB |
 | **offensive** | `elsereno-offensive`  | todo lo anterior + 18 proxies write-gated + dial + SMS  | nada                             | ~23.9 MB |
 | **mini**      | `elsereno-mini`       | todo default menos `serve` / `api` / `tui`              | dashboard + OpenAPI + TUI        | ~21.5 MB |
 
@@ -431,7 +433,8 @@ vacío y `port` a 0.
 |----------------------------|----------------|-----------------------------------------------------------------------|
 | `--input KIND`             | (requerido)    | `list:FILE`, `nmap:FILE`, `stdin`, `shodan:Q`, `censys:Q`, `fofa:Q`, `zoomeye:Q`, `onyphe:Q`, `binaryedge:Q`, `internetdb:IP` (o `internetdb:file:F`, `internetdb:-`; sin CIDR) |
 | `--plugin NAME[,NAME]`     | (todos)        | solo esos plugins (repetible); cada uno limitado a su puerto, salvo los opt-in sin puerto (abajo) |
-| `--output-format`          | `ndjson`       | `ndjson`, `csv` o `stix`                                              |
+| `--output-format`          | `ndjson`       | `ndjson`, `csv`, `stix` o `sarif` (SARIF 2.1.0, abajo)                |
+| `--fail-on SEV`            | (nunca)        | sale con **3** si el scan terminó y algún finding tiene esa severidad o más (`info`, `low`, `medium`, `high`, `critical`) |
 | `--output FILE`            | `-` (stdout)   | path al fichero de salida                                             |
 | `--default-port N`         | (sin)          | si las líneas no traen `:port`, se aplica este                        |
 | `--max-concurrent N`       | (config)       | targets paralelos                                                     |
@@ -521,6 +524,9 @@ elsereno scan --input shodan:'port:502 country:ES' --api-creds-file /tmp/api-cre
 # CSV en lugar de NDJSON:
 elsereno scan --input list:targets.txt --output-format csv --output findings.csv
 
+# CI: SARIF para el panel de code scanning y exit 3 si hay algo high o más:
+elsereno scan --input list:targets.txt --output-format sarif --output scan.sarif --fail-on high
+
 # Solo DNP3 y Modbus (cada uno en su puerto):
 elsereno scan --input list:targets.txt --plugin dnp3,modbus
 
@@ -530,6 +536,44 @@ echo -e "10.0.0.1:502\n10.0.0.2:44818" | elsereno scan --input stdin > findings.
 # Planta en producción: perfil safe, y aún más lento contra un host:
 elsereno scan --input list:planta.txt --profile safe --inter-probe-delay 3s > findings.ndjson
 # stderr: elsereno scan: pacing safe: 16 in flight, 1 per host, 3s between probes to a host, 10 probes/s overall, 1 retry
+```
+
+**SARIF y puerta de CI** (desde el 08-12-2026). `--output-format sarif`
+escribe un único log SARIF 2.1.0 al terminar: una regla por protocolo
+(`elsereno/<protocolo>`) y un resultado por finding. El nivel sale de la
+severidad (critical y high: `error`; medium: `warning`; low e info:
+`note`), `properties.security-severity` es el score entre 10 y la
+ubicación es el endpoint, `tcp://<dirección>:<puerto>`, porque un
+finding de red no tiene fichero. `partialFingerprints` es igual para el
+mismo protocolo en el mismo endpoint, así que un consumidor distingue lo
+nuevo de lo ya conocido. No lleva nada que escriba el equipo. No está
+validado contra la subida de GitHub code scanning.
+
+`--fail-on <severidad>` no cambia lo que se escribe: el scan termina,
+el fichero sale completo y luego el exit es **3** si algún finding
+llega a ese umbral (0 si no). El 3 queda fuera de sysexits para que CI
+distinga "encontró algo" de "no pudo correr" (1, 64-78). Contra un
+servidor RFB de prueba en loopback que ofrece None:
+
+```text
+$ elsereno scan --plugin vnc --input list:targets.txt --default-port 15910 --no-progress --output-format sarif --fail-on high --output scan.sarif
+scan complete: 1 findings (from 1 targets, 1 probes across 1 plugins)
+elsereno: --fail-on high: 1 findings at or above it
+$ echo $?
+3
+```
+
+Con `--fail-on critical` el mismo scan sale con 0. El resultado del
+log:
+
+```json
+{
+ "ruleId": "elsereno/vnc",
+ "level": "error",
+ "message": {"text": "vnc exposed on tcp://127.0.0.1:15910: severity high, score 75/100"},
+ "uri": "tcp://127.0.0.1:15910",
+ "security-severity": "7.5"
+}
 ```
 
 ### 7.2 `discover`
@@ -1000,7 +1044,7 @@ libre. No lee la config ni toca el vault, la base de datos ni la red.
 
 ```bash
 elsereno doctor
-# [OK]    go runtime, go1.26.10
+# [OK]    go runtime, go1.26.11
 # [OK]    platform, darwin/arm64
 # [SKIP]  privileged scan, not root; not needed: scan and discover use ordinary TCP/UDP sockets
 # [SKIP]  nmap, not on PATH; optional: elsereno never runs it, --input nmap:FILE reads XML made elsewhere
@@ -1531,6 +1575,105 @@ los puertos TCP de IT (SSH, RDP, VNC, SMB, MS SQL, Kerberos, LDAP);
 categoría; `scan --vantage <etiqueta>` marca cada finding (ndjson y STIX)
 con el punto de red desde el que se vio.
 
+### 7.28 `vnc`
+
+`elsereno vnc probe --target host:5900` dice si un servidor VNC deja
+entrar sin contraseña. Lee la versión RFB del servidor, contesta con la
+que mandaría un visor (nunca mayor que la del servidor), lee la lista de
+tipos de seguridad y cierra. No elige tipo, no responde al reto ni manda
+credencial: no abre sesión, aunque el servidor puede registrar la
+conexión. Tipo 1 (None) es el hallazgo: cualquiera que llegue al puerto
+tiene el escritorio. Solo "VNC Authentication" (tipo 2) es contraseña,
+pero débil (reto DES, 8 caracteres).
+
+```bash
+elsereno vnc probe --target hmi.example:5900
+elsereno vnc probe --target hmi.example:5900 --json
+elsereno fingerprint probe --plugin vnc --target hmi.example:5900
+```
+
+Salida contra un servidor de prueba en loopback que ofrece None, Tight y
+VNC Authentication:
+
+```text
+RFB server:               true
+Server version:           3.8
+Version sent:             3.8
+Security types offered:
+    1  None
+   16  Tight
+    2  VNC Authentication
+[!] EXPOSURE: the server offers security type None. Anyone who reaches this port gets the desktop without a password.
+```
+
+El plugin `vnc` es opt-in (`DefaultPort 0`): no entra en `discover` ni
+en `scan` por defecto. Construido sobre RFC 6143, el registro IANA y
+`vnc.lua` de nmap, sin validar contra una captura real. Detalle en
+[docs/protocols/vnc.md](protocols/vnc.md).
+
+### 7.29 `mcp serve`
+
+`elsereno mcp serve` (desde el 08-12-2026) es un servidor MCP (Model
+Context Protocol) por stdin/stdout para un asistente de IA (Claude,
+Copilot, cualquier cliente MCP). El asistente consulta lo que ElSereno
+ya registró; no toca equipos. Siete tools:
+
+| Tool                     | Qué hace                                                    |
+|--------------------------|-------------------------------------------------------------|
+| `list_findings`          | findings, con filtros de severidad, protocolo y score       |
+| `get_finding`            | un finding con su estado de revisión                        |
+| `explain_score`          | el score factor a factor (como `explain`)                   |
+| `triage`                 | los buckets de `triage`                                     |
+| `standards_for`          | qué recomendaciones de los cinco catálogos evidencia (§7.21) |
+| `posture`                | expuesto ahora por severidad y estado, y propuestas en cola |
+| `propose_finding_status` | **propone** `fixed`, `accepted`, `false_positive` u `open`, con motivo obligatorio |
+
+Las seis primeras son de solo lectura (`readOnlyHint`). Ninguna lanza
+un scan, contacta un equipo ni llega al build offensive.
+
+**El asistente propone, la persona decide.** `propose_finding_status`
+escribe una propuesta y nunca cambia el estado: la aprueba o la rechaza
+una persona en el panel *Review queue* del dashboard (§8), con su
+identidad. La base de datos lo impone además (migración 00023: una
+decisión con origen `mcp` no entra, cada propuesta se contesta una vez
+y las filas no se editan). Como mucho 100 propuestas por proceso.
+
+**Read guard.** Todo texto que el servidor no escribió (la etiqueta de
+vantage del fichero, el motivo de otra propuesta, el nombre del cliente)
+sale como `{"untrusted": "...", "flags": [...]}`: escapado, truncado y
+marcado (`instruction_like`, `role_markup`, `invisible_chars_removed`,
+`control_chars_escaped`, `truncated`). Las instrucciones del servidor le
+dicen al asistente que eso es dato, no orden: un equipo, un honeypot o
+un atacante pueden escribir texto dirigido a un asistente.
+
+**Fuentes:** `--findings <fichero>` sirve un NDJSON v1 de `scan` en
+solo lectura (sin propuestas; las líneas que rompen el contrato se
+descartan y se cuentan por stderr); sin el flag usa `DATABASE_URL`
+(findings y revisiones en Postgres, TLS obligatorio fuera de loopback).
+Los diagnósticos van solo a stderr: stdout es el protocolo.
+
+Entrada de cliente MCP:
+
+```json
+{"command": "elsereno", "args": ["mcp", "serve", "--findings", "scan.ndjson"]}
+```
+
+Intercambio real (initialize, tools/list y dos llamadas) contra el
+NDJSON del scan RFB de arriba; las respuestas JSON-RPC van abreviadas
+a lo que importa:
+
+```text
+$ elsereno mcp serve --findings scan.ndjson
+elsereno mcp: serving scan.ndjson read-only (0 lines rejected)      # stderr
+tools: explain_score RO, get_finding RO, list_findings RO, posture RO,
+       propose_finding_status, standards_for RO, triage RO
+posture: {"counts": {"high": {"open": 1}}, "open": 1, "pending_proposals": 0, "source": "ndjson"}
+propose_finding_status {"id":"L1",...}: error "review: no review store (needs DATABASE_URL)"
+```
+
+Con un fichero los ids son `L<línea>`; con la base de datos, los UUID
+de los findings.
+
 ---
 
 ## 8. El dashboard web
@@ -1552,6 +1695,16 @@ Tras `elsereno serve`, abre `http://127.0.0.1:8787`. Verás:
 - **Findings**: paginación con filtros (severity, plugin,
   target).
 - **Triage**: counts por bucket (v1.2+).
+- **Posture** (desde el 08-12-2026): el finding más reciente por target
+  y protocolo, contado por severidad y estado de revisión. Un finding
+  marcado fixed vuelve a contar como open si un scan posterior lo ve.
+- **Review queue** (desde el 08-12-2026): las propuestas de estado de un
+  asistente (`mcp serve`, §7.29), de mayor score a menor. Approve pone
+  el estado propuesto; Reject deja el actual; las dos contestan la
+  propuesta y quedan con tu identidad (OIDC, o el campo Operator en modo
+  dev; sin identidad se rechaza con 401). El motivo del asistente se
+  muestra como texto, nunca como HTML, con un aviso `instruction_like`
+  cuando parece una orden.
 - **Reload cadence**: gráfica de SIGUSR1 reloads (v1.19+).
 - **Runs**: histórico de runs con timing.
 - **Audit**: chain status + last entries.
@@ -2161,6 +2314,18 @@ peticiones seguidas a `/api/v1/health` desde loopback devuelven `200
 | GET    | `/api/v1/runs`                    | Runs históricos.                                        |
 | GET    | `/api/v1/triage`                  | Counts por bucket (quick-win / strategic / utility / routine). |
 
+### Reviews + Posture (desde el 08-12-2026)
+
+| Método | Path                              | Qué hace                                                |
+|--------|-----------------------------------|---------------------------------------------------------|
+| GET    | `/api/v1/reviews/pending`         | Propuestas sin contestar, de mayor score (`?limit=` 1..200). Viewer. |
+| GET    | `/api/v1/findings/{id}/reviews`   | Historial de revisión de un finding y su estado actual. Viewer. |
+| POST   | `/api/v1/findings/{id}/review`    | Decisión: `{"status", "reason", "proposal_id"?}`. Operator; 401 sin identidad, 409 si la propuesta ya se contestó. |
+| GET    | `/api/v1/posture`                 | Expuesto ahora por severidad y estado, y propuestas en cola. Viewer. |
+
+`reason` y `actor` salen envueltos como dato no confiable
+(`{"untrusted", "flags"}`). Sin `DATABASE_URL` las cuatro dan 503.
+
 ### Audit + Cadence
 
 | Método | Path                              | Qué hace                                                |
@@ -2206,10 +2371,10 @@ curl -X POST http://127.0.0.1:8787/api/v1/schedules \
 
 ## 16. Plugins por protocolo
 
-Lista del build default: **37 plugins** registrados, 32 en el barrido
-por defecto (`discover` / `scan`) más 5 sondas opt-in que solo corren
+Lista del build default: **38 plugins** registrados, 32 en el barrido
+por defecto (`discover` / `scan`) más 6 sondas opt-in que solo corren
 nombradas con `--plugin` (`s7-exposure`, `opcua-exposure`,
-`codesys-active`, `tristation`, `profinet-cm`). La fuente autoritativa es `elsereno plugins list`
+`codesys-active`, `tristation`, `profinet-cm`, `vnc`). La fuente autoritativa es `elsereno plugins list`
 sobre tu binario. La columna Status sale del código: **RO + WG** son
 los 18 protocolos que `elsereno-offensive proxy listen --plugin` sabe
 servir con write-gate (verificado 2026-10-07 contra el despacho de
@@ -2253,6 +2418,7 @@ ningún comando conecta todavía; esos figuran como RO.
 | `sip`        | UDP/5060          | SIP / PBX                                                             | RO + WG  |
 | `slmp`       | TCP/5007          | Mitsubishi MELSEC SLMP                                                | RO + WG  |
 | `twincat`    | TCP/48898         | Beckhoff TwinCAT ADS                                                  | RO       |
+| `vnc`        | opt-in, sin puerto (usar contra 5900) | VNC / RFB: tipos de seguridad antes de credencial (None = sin contraseña) | RO (opt-in) |
 | `xot`        | TCP/1998 / 5555   | X.25 over TCP (RFC 1613), legacy banking/airline                     | RO       |
 
 **Leyenda:** `RO` = read-only (default build); `WG` = write-gated

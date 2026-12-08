@@ -545,7 +545,16 @@ elsereno scan --input list:t.txt --output-format csv --output findings.csv
 
 # STIX 2.1 (v1.15+), feed MISP / OpenCTI / ThreatBus
 elsereno scan --input list:t.txt --output-format stix > findings.stix.json
+
+# SARIF 2.1.0 (desde el 08-12-2026), y exit 3 si hay algo high o más
+elsereno scan --input list:t.txt --output-format sarif --output scan.sarif --fail-on high
 ```
+
+`--fail-on` no corta el scan ni la salida: decide el exit (3) al final.
+Un asistente de IA puede leer esos findings con `elsereno mcp serve
+--findings findings.ndjson` (MANUAL §7.29): solo lectura, y lo único
+que escribe es una propuesta de estado que una persona aprueba o
+rechaza en el panel Review queue del dashboard.
 
 No hay salida de findings a HTML, CEF, syslog, webhook, Jira ni GitHub
 issues: esos escritores existen en `internal/outputs/` pero ningún
@@ -580,9 +589,9 @@ El feed live tambén recibe:
 
 ## 3. Fingerprint por protocolo
 
-**37 plugins en el build por defecto**: 32 en el barrido normal más
-5 sondas opt-in que solo corren con `--plugin` (`s7-exposure`,
-`opcua-exposure`, `codesys-active`, `tristation`, `profinet-cm`). La lista autoritativa es
+**38 plugins en el build por defecto**: 32 en el barrido normal más
+6 sondas opt-in que solo corren con `--plugin` (`s7-exposure`,
+`opcua-exposure`, `codesys-active`, `tristation`, `profinet-cm`, `vnc`). La lista autoritativa es
 `elsereno plugins list`. Cada uno tiene una descripción + puerto
 well-known:
 
@@ -623,6 +632,7 @@ well-known:
 | s7-exposure | opt-in, sin puerto (usar contra 102) | S7 nivel de protección + identidad (SZL) |
 | opcua-exposure | opt-in, sin puerto (usar contra 4840) | OPC UA sesión anónima + walk de tags escribibles |
 | codesys-active | opt-in, sin puerto (usar contra 1217) | CoDeSys V3 channel-open; confirma por la trama Block Driver (un banner CoDeSys cuenta, con nota) |
+| vnc | opt-in, sin puerto (usar contra 5900) | VNC / RFB: tipos de seguridad antes de credencial; None = sin contraseña |
 
 Los cuatro plugins en negrita se añadieron en v1.3 (PBX
 discovery) y v1.4 (CWMP / TR-069).
@@ -909,7 +919,18 @@ curl -N http://127.0.0.1:8787/api/v1/stream
 curl 'http://127.0.0.1:8787/api/v1/findings?severity=high&limit=50' | jq
 curl 'http://127.0.0.1:8787/api/v1/runs?limit=20' | jq
 curl http://127.0.0.1:8787/api/v1/triage | jq
+
+# Revisión y postura (desde el 08-12-2026; requiere DATABASE_URL)
+curl http://127.0.0.1:8787/api/v1/reviews/pending | jq
+curl http://127.0.0.1:8787/api/v1/posture | jq
+curl -X POST http://127.0.0.1:8787/api/v1/findings/<uuid>/review \
+    -H 'X-Operator: alice' -H 'Content-Type: application/json' \
+    -d '{"status":"fixed","reason":"parche aplicado","proposal_id":1}'
 ```
+
+Las propuestas las escribe un asistente por `elsereno mcp serve`; la
+decisión es del operador (rol operator con OIDC; 401 sin identidad) y
+queda en una tabla de solo inserción (migración 00023).
 
 Panel admin + self-audit:
 

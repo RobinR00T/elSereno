@@ -35,6 +35,7 @@ import (
 	"local/elsereno/internal/protocols/slmp"
 	"local/elsereno/internal/protocols/tristation"
 	"local/elsereno/internal/protocols/twincat"
+	"local/elsereno/internal/protocols/vnc"
 	"local/elsereno/internal/protocols/xot"
 )
 
@@ -96,4 +97,7 @@ func init() {
 	core.Register(core.Plugin{PluginMetadata: mms.Default().Metadata(), Factory: func() core.Protocol { return mms.Default() }})
 	core.Register(core.Plugin{PluginMetadata: proconos.Default().Metadata(), Factory: func() core.Protocol { return proconos.Default() }})
 	core.Register(core.Plugin{PluginMetadata: twincat.Default().Metadata(), Factory: func() core.Protocol { return twincat.Default() }})
+	// vnc: opt-in (DefaultPort 0 / OptIn). Reads the RFB security types, sends
+	// no credential (spec-grounded, not capture-validated).
+	core.Register(core.Plugin{PluginMetadata: vnc.Default().Metadata(), Factory: func() core.Protocol { return vnc.Default() }})
 }

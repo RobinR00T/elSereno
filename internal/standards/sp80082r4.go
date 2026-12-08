@@ -126,6 +126,7 @@ var protocolRefs = map[string][]Ref{
 	// IT remote-administration, database and directory services reached
 	// on an OT segment (exposure.CategoryITManagement).
 	"it-management": {refUnneededPorts},
+	"vnc":           {refNoAuth, refPlaintext},
 }
 
 // ForProtocol returns every reference a finding for the given protocol

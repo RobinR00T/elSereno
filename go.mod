@@ -2,7 +2,7 @@ module local/elsereno
 
 go 1.26.0
 
-// Toolchain pin: forces Go ≥1.26.10 at build time. 1.26.3 parcheó
+// Toolchain pin: forces Go ≥1.26.11 at build time. 1.26.3 parcheó
 // las 6 CVEs de net/http stdlib que govulncheck reportó contra
 // Go 1.26.2 (GO-2026-4918, -4971, -4977, -4980, -4982, -4986);
 // 1.26.9 (fijado desde el 14-10-2026) parchea GO-2026-6599, -6600,
@@ -10,11 +10,14 @@ go 1.26.0
 // net/http lleva dentro (GO-2026-6603, -6610, -6611, -6612, -6617);
 // 1.26.10 (fijado desde el 21-10-2026) parchea GO-2026-6809
 // (crypto/x509 confiaba en intermedios comprometidos; lo alcanza la
-// verificación TLS de plaintext-check).
+// verificación TLS de plaintext-check); 1.26.11 (fijado desde el
+// 08-12-2026) parchea GO-2026-6859 (carrera de cabeceras de
+// MaxBytesReader en el servidor HTTP/1; la alcanzan serve y su ruta
+// POST /findings/{id}/review).
 // `go 1.26.0` arriba sigue siendo la versión MÍNIMA de Go
 // lenguaje requerida; `toolchain` selecciona qué compilador
 // real se usa.
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	github.com/awnumar/memguard v0.23.0
@@ -29,6 +32,7 @@ require (
 	github.com/knadh/koanf/providers/confmap v1.0.1
 	github.com/knadh/koanf/providers/file v1.2.1
 	github.com/knadh/koanf/v2 v2.4.1
+	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/pressly/goose/v3 v3.29.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/rs/zerolog v1.35.1
@@ -68,6 +72,7 @@ require (
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
+	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
@@ -91,15 +96,19 @@ require (
 	github.com/prometheus/common v0.72.0 // indirect
 	github.com/prometheus/procfs v0.22.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
+	github.com/segmentio/asm v1.2.1 // indirect
+	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sethvargo/go-retry v0.5.0 // indirect
 	github.com/spf13/pflag v1.0.9 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect
+	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.47.0 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
+	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261005182115-fad411399dd8 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8 // indirect

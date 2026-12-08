@@ -69,4 +69,5 @@ var csf2Refs = map[string][]Ref{
 	"xot":            {csfDataInTransit},
 	"pbxhttp":        {csfDataInTransit},
 	"it-management":  {csfNetworkAccess, csfConfigMgmt},
+	"vnc":            {csfAuthenticated, csfDataInTransit, csfNetworkAccess},
 }

@@ -1,11 +1,15 @@
 ---
 phase: v2.64.0 released by CI 2026-11-08 (cosign keyless, SLSA v1, public signed GHCR image; snapshot .context/snapshots/v2.64.0-ot-exposure-standards-pacing.md)
 status: last tag v2.64.0 (2026-11-08, GPG-signed, commit ec37f53), GitHub Release with 45 assets; cosign verify-blob, gh attestation verify, cosign verify of ghcr.io/robinr00t/elsereno:2.64.0 and anonymous pull all pass; install docs point at it
-last-updated: 2026-11-10
+last-updated: 2026-12-08
 token-budget: 320
 ---
 
 # Current state
+
+**2026-12-08 (main, unreleased, after the VNC work):** MCP + review queue + SARIF, uncommitted. `elsereno mcp serve` (stdio, Go SDK modelcontextprotocol/go-sdk v1.9.0, all 3 variants): 6 read-only tools + `propose_finding_status`; sources NDJSON (`--findings`, read-only) or `DATABASE_URL`. Migration 00023 `finding_review_events` (append-only trigger, CHECK no decision from mcp, one answer per proposal); `internal/review` (PGStore, MemStore, effective status: fixed reverts to open when seen again). `internal/untrusted` read guard (PITF-118). `serve`: `/api/v1/reviews/pending`, `/findings/{id}/reviews`, `POST /findings/{id}/review` (operator, 401 without identity, 409 twice), `/posture`; dashboard panels Posture + Review queue (checked in a browser against the in-memory store). `scan --output-format sarif` (`internal/outputs/sarif`) and `--fail-on` (exit 3, `core.ExitFindingsAtThreshold`). VNC: closed port no longer a finding (PITF-117). Not run here: the Postgres integration test (no local DB; runs in CI). Open: trend/MTTR panel, SARIF/Markdown export from the dashboard, profinetcm same dial-error shape, triage `auth_state` scale mismatch (plugins use high = no auth, triage treats <= 10 as no auth).
+
+**2026-12-06 (main, unreleased, after e32b54e):** read-only VNC check: opt-in plugin `vnc` (`internal/protocols/vnc`, wire in `vnc/wire`) and verb `vnc probe` read the RFB ProtocolVersion and security types before any credential and flag type 1 None; the client writes only the 12-byte version (tested); never chooses a type or sends a credential. Mapped in all 5 standards catalogues. 38 plugins (32 + 6 opt-in). Spec-grounded (RFC 6143, IANA, nmap vnc.lua), no real capture. Uncommitted apartado F files (offensive/confirm outcome model, harness RunCorrelated) are still in the tree for owner review and are not part of this change.
 
 **2026-11-10 (main, unreleased, after dbecde4):** exploit harness atomic (PITF-116): `exploits.Run` builds once, hashes a private copy, authorises it and returns that copy (was Build, Authorize, Build again); empty or >4096 B payloads (`MaxPayloadBytes`) and a cancelled context stop before the gate; `exploit run` split into `authorizeAndSend`/`sendExploit`, tested against a loopback listener; manual §6.2 + cheatsheet examples fixed (uppercase id, UDP/50000). Open: `modbus.Execute` has the same Build/Authorize/Build shape; `exploit dry-run` prints the hash but no verb mints the exploit token; outcome model (block F) not started.
 
@@ -224,9 +228,9 @@ supply-chain, nightly, benchmarks, release, auto-approve-dependabot).
 `--snapshot` on dispatch; nightly runs 30-min deep fuzz. Local
 goreleaser + syft + `gh release upload` remains an option since v1.8.
 
-**Counts now** (authoritative: `elsereno plugins list`): **37 plugins**
-(32 default sweep + 5 opt-in: s7-exposure, opcua-exposure, codesys-active,
-tristation, profinet-cm). 24 offensive write-gated proxies (`-tags offensive`),
+**Counts now** (authoritative: `elsereno plugins list`): **38 plugins**
+(32 default sweep + 6 opt-in: s7-exposure, opcua-exposure, codesys-active,
+tristation, profinet-cm, vnc). 24 offensive write-gated proxies (`-tags offensive`),
 18 wired in `proxy listen`, each with `write <p> [proxy-]dry-run` token minting +
 a `scripts/demo-*-proxy.sh`. Deep write-gates: Modbus FC 8 Diagnostics sub-function
 (reads forward, mutating default-deny unless `--diag-subfunction`, PITF-058); DNP3

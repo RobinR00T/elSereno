@@ -50,6 +50,7 @@ lesson of PITF-070 (invented CVE IDs) applies to technique IDs too.
 | Any reachable OT protocol with no authentication | T0886 Remote Services |
 | TriStation (`tristation`) | T0888 Remote System Information Discovery, T0843 Program Download, T0858 Change Operating Mode |
 | PROFINET-CM (`profinet-cm`) | T0888 Remote System Information Discovery, T0886 Remote Services |
+| VNC / RFB, opt-in (`vnc`) | T0886 Remote Services |
 | IT-management service on an OT segment (`it-management`) | T0886 Remote Services, T0859 Valid Accounts |
 | Credential reuse accepted (`creds-check reuse`, offensive) | T0859 Valid Accounts |
 

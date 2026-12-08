@@ -71,4 +71,5 @@ var cieRefs = map[string][]Ref{
 	"atmodem":        cieRemoteLink,
 	"cwmp":           cieRemoteLink,
 	"it-management":  {cieSimplify, cieInterdepend},
+	"vnc":            cieRemoteLink,
 }

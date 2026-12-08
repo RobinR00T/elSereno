@@ -210,6 +210,10 @@ const overviewHTML = `<!doctype html>
     font-weight: 600;
   }
   .badge.default { background: var(--accent-soft); color: var(--accent); }
+  .badge.warn { background: #fef3c7; color: #92400e; }
+  code.untrusted { white-space: pre-wrap; overflow-wrap: anywhere; }
+  td.actor code.untrusted { white-space: nowrap; }
+  #review-form { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
   .badge.offensive { background: #fee2e2; color: var(--danger); }
   @media (prefers-color-scheme: dark) {
     .badge.offensive { background: #3f1515; color: #f87171; }
@@ -418,6 +422,47 @@ const overviewHTML = `<!doctype html>
       <div id="triage" class="triage">
         <div class="triage-empty">No findings yet. Panels populate once the DB pool is wired and findings land.</div>
       </div>
+    </section>
+
+    <section class="panel" id="posture-panel">
+      <h2>Posture <span class="sub" id="posture-sub">loading…</span></h2>
+      <div class="sub">
+        Newest finding per target and protocol, by severity and review
+        status (<code>/api/v1/posture</code>). A finding marked fixed
+        counts as open again if a later scan sees it.
+      </div>
+      <table id="posture-table">
+        <thead>
+          <tr><th>Severity</th><th>Open</th><th>Fixed</th><th>Accepted</th><th>False positive</th></tr>
+        </thead>
+        <tbody id="posture-body">
+          <tr class="empty"><td colspan="5">loading…</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel" id="reviews-panel">
+      <h2>Review queue <span class="sub" id="reviews-sub">loading…</span></h2>
+      <div class="sub">
+        Status proposals from an assistant (<code>elsereno mcp serve</code>).
+        The assistant only proposes; approving or rejecting here is the
+        decision, recorded with your identity. The proposal's reason is
+        assistant text that may quote what a device sent: it is shown as
+        data, with a warning when it reads like an instruction.
+      </div>
+      <form id="review-form" class="row">
+        <label>Operator <input id="review-operator" type="text" maxlength="200" placeholder="dev mode only; OIDC identity wins" autocomplete="off"></label>
+        <label>Reason <input id="review-reason" type="text" maxlength="1000" placeholder="why (recorded with the decision)" autocomplete="off"></label>
+        <span class="sub" id="review-status"></span>
+      </form>
+      <table id="reviews-table">
+        <thead>
+          <tr><th>Severity</th><th>Endpoint</th><th>Now</th><th>Proposed</th><th>Assistant's reason</th><th>By</th><th>Decision</th></tr>
+        </thead>
+        <tbody id="reviews-body">
+          <tr class="empty"><td colspan="7">loading…</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <section class="panel">
@@ -976,6 +1021,118 @@ const overviewHTML = `<!doctype html>
       if (sub) sub.textContent = "error: " + e.message;
     });
   }
+  // --- Review queue + posture -----------------------------
+  //
+  // Untrusted text (reason, actor) arrives as {untrusted, flags} and is
+  // only ever written through escText; flags render as badges.
+  function untrustedCell(t) {
+    t = t || {};
+    var flags = (t.flags || []).map(function (f) {
+      return '<span class="badge warn" title="read guard flag">' + escText(f) + '</span>';
+    }).join(" ");
+    return '<code class="untrusted">' + escText(t.untrusted || "") + '</code>' + (flags ? " " + flags : "");
+  }
+  function renderPosture() {
+    fetchJSON("/api/v1/posture").then(function (res) {
+      var body = document.getElementById("posture-body");
+      var sub = document.getElementById("posture-sub");
+      if (!body) return;
+      if (res.unavailable) {
+        sub.textContent = "backend unavailable";
+        body.innerHTML = '<tr class="empty"><td colspan="5">backend unavailable (no DATABASE_URL)</td></tr>';
+        return;
+      }
+      var d = res.data || {};
+      var counts = d.counts || {};
+      sub.textContent = (d.open || 0) + " open · pending review: " + (d.pending || 0);
+      var sevs = ["critical", "high", "medium", "low", "info"].filter(function (s) { return counts[s]; });
+      if (sevs.length === 0) {
+        body.innerHTML = '<tr class="empty"><td colspan="5">no findings yet</td></tr>';
+        return;
+      }
+      body.innerHTML = sevs.map(function (s) {
+        var c = counts[s] || {};
+        return '<tr><td><span class="sev-chip ' + escText(s) + '">' + escText(s) + '</span></td>' +
+          '<td>' + escText(c.open || 0) + '</td><td>' + escText(c.fixed || 0) + '</td>' +
+          '<td>' + escText(c.accepted || 0) + '</td><td>' + escText(c.false_positive || 0) + '</td></tr>';
+      }).join("");
+    }).catch(function (e) {
+      var sub = document.getElementById("posture-sub");
+      if (sub) sub.textContent = "error: " + e.message;
+    });
+  }
+  function renderReviews() {
+    fetchJSON("/api/v1/reviews/pending").then(function (res) {
+      var body = document.getElementById("reviews-body");
+      var sub = document.getElementById("reviews-sub");
+      if (!body) return;
+      if (res.unavailable) {
+        sub.textContent = "backend unavailable";
+        body.innerHTML = '<tr class="empty"><td colspan="7">backend unavailable (no DATABASE_URL)</td></tr>';
+        return;
+      }
+      var rows = res.data || [];
+      sub.textContent = rows.length + " waiting · updated " + new Date().toLocaleTimeString();
+      if (rows.length === 0) {
+        body.innerHTML = '<tr class="empty"><td colspan="7">nothing to review</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(function (p) {
+        var pr = p.proposal || {};
+        var fid = escAttr(pr.finding_id || "");
+        var pid = escAttr(String(pr.id || ""));
+        return '<tr>' +
+          '<td><span class="sev-chip ' + escText(p.severity) + '">' + escText(p.severity) + '</span> ' + escText(p.score) + '</td>' +
+          '<td><code>' + escText(p.protocol) + ' ' + escText(p.address) + ':' + escText(p.port) + '</code></td>' +
+          '<td>' + escText(p.current) + '</td>' +
+          '<td><strong>' + escText(pr.status) + '</strong></td>' +
+          '<td>' + untrustedCell(pr.reason) + '</td>' +
+          '<td class="actor">' + untrustedCell(pr.actor) + '</td>' +
+          '<td><button type="button" data-review="approve" data-finding="' + fid + '" data-proposal="' + pid +
+            '" data-status="' + escAttr(pr.status || "") + '">Approve</button> ' +
+          '<button type="button" data-review="reject" data-finding="' + fid + '" data-proposal="' + pid +
+            '" data-status="' + escAttr(p.current || "open") + '">Reject</button></td>' +
+        '</tr>';
+      }).join("");
+    }).catch(function (e) {
+      var sub = document.getElementById("reviews-sub");
+      if (sub) sub.textContent = "error: " + e.message;
+    });
+  }
+  // Approve sets the proposed status; reject keeps the finding's
+  // current one. Both answer the proposal, so it leaves the queue.
+  function decideReview(btn) {
+    var status = document.getElementById("review-status");
+    var op = ((document.getElementById("review-operator") || {}).value || "").trim();
+    var reason = (document.getElementById("review-reason") || {}).value || "";
+    var headers = {"Content-Type": "application/json"};
+    if (op) headers["X-Operator"] = op;
+    var proposal = parseInt(btn.dataset.proposal, 10);
+    var payload = {status: btn.dataset.status, reason: reason};
+    if (isFinite(proposal)) payload.proposal_id = proposal;
+    if (status) status.textContent = "recording…";
+    fetch("/api/v1/findings/" + encodeURIComponent(btn.dataset.finding) + "/review", {
+      method: "POST",
+      headers: headers,
+      body: JSON.stringify(payload),
+      credentials: "same-origin"
+    }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error("HTTP " + r.status + ": " + t); });
+      if (status) status.textContent = btn.dataset.review + "d · " + btn.dataset.status;
+      renderReviews(); renderPosture();
+    }).catch(function (e) {
+      if (status) status.textContent = "error: " + e.message;
+    });
+  }
+  (function () {
+    var tbl = document.getElementById("reviews-body");
+    if (tbl) tbl.addEventListener("click", function (ev) {
+      var btn = ev.target.closest ? ev.target.closest("button[data-review]") : null;
+      if (btn) decideReview(btn);
+    });
+    var form = document.getElementById("review-form");
+    if (form) form.addEventListener("submit", function (ev) { ev.preventDefault(); });
+  })();
   function renderFindings() {
     fetchJSON("/api/v1/findings?limit=50").then(function (res) {
       var body = document.getElementById("findings-body");
@@ -3018,6 +3175,7 @@ const overviewHTML = `<!doctype html>
 
   // Initial load.
   renderTriage(); renderFindings(); renderRuns(); refreshAudit(); renderReloadCadence();
+  renderPosture(); renderReviews();
   renderScans();
   renderSchedules();
 
@@ -3028,7 +3186,7 @@ const overviewHTML = `<!doctype html>
   function scheduleRefresh() {
     if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(function () {
-      renderTriage(); renderFindings(); renderRuns();
+      renderTriage(); renderFindings(); renderRuns(); renderPosture();
       refreshTimer = null;
     }, 500);
   }

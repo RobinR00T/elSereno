@@ -25,15 +25,16 @@ flowchart TD
         SERVE["serve<br/>cmd_serve.go"]
         WRITE["write, exploit, harvest, dial<br/>offensive build only<br/>offensive_runtime.go"]
         AUDITSRV["audit serve<br/>cmd_audit_serve.go"]
+        MCPSRV["mcp serve<br/>cmd_mcp.go, stdio"]
     end
 
     CFG["internal/config<br/>koanf load, unknown fields rejected"]
     SCOPE["internal/scope<br/>scope.yaml, only with --scope<br/>cmd/elsereno/scope_gate.go"]
     IN["internal/inputs/*<br/>list, nmapxml, stdin,<br/>shodan, censys, fofa, zoomeye, onyphe"]
-    REG["internal/core registry<br/>core.Register in init()<br/>cmd/elsereno/plugins.go: 37 plugins"]
+    REG["internal/core registry<br/>core.Register in init()<br/>cmd/elsereno/plugins.go: 38 plugins"]
     SCN["internal/scanner<br/>resolve, dedupe, per-host cap, retries"]
     PROTO["internal/protocols/&lt;name&gt;<br/>parsers in &lt;name&gt;/wire/"]
-    OUT["internal/outputs/{ndjson,csv,stix}<br/>stdout"]
+    OUT["internal/outputs/{ndjson,csv,stix,sarif}<br/>stdout; --fail-on exit 3"]
 
     SCAN --> CFG
     SCAN --> SCOPE
@@ -77,6 +78,17 @@ flowchart TD
     TEL -->|/metrics| MUX
     SSE --> MUX
 
+    UNT["internal/untrusted<br/>read guard: device text as flagged data"]
+    MCPS["internal/mcpserver<br/>6 read-only tools + propose"]
+    REV["internal/review<br/>finding_review_events, append-only<br/>agent proposes, person decides"]
+    MCPSRV --> MCPS
+    MCPS -->|NDJSON file or| REPO
+    MCPS -->|propose_finding_status| REV
+    MCPS --> UNT
+    MUX -->|/reviews, /posture| REV
+    MUX --> UNT
+    REV --> PG
+
     AUDIT["internal/audit<br/>JCS hash chain, FileWriter<br/>~/.elsereno/audit.jsonl"]
     WRITE -->|HMAC key from Vault.Derive| AUDIT
     WRITE --> VAULT
@@ -92,6 +104,8 @@ serve  -> config + vault + scope
        -> web: securityHeaders -> RateLimiter -> browserGuard -> mux (OIDC per route)
        -> scanorch job -> scan_runner -> scanner -> protocols
        -> scan_recorder -> repo.RunWriter (Postgres) + stream (SSE)
+mcp serve -> NDJSON file or Postgres -> 6 read-only tools; proposals -> review (Postgres)
+          -> device text through untrusted.Wrap; decisions only from serve (operator)
 write-class verbs (offensive) -> audit FileWriter, HMAC-keyed from the vault
 audit file -> stream.TailAudit -> dashboard live feed
 ```

@@ -16,6 +16,7 @@ import (
 	"local/elsereno/internal/core"
 	csvout "local/elsereno/internal/outputs/csv"
 	ndjsonout "local/elsereno/internal/outputs/ndjson"
+	sarifout "local/elsereno/internal/outputs/sarif"
 	stixout "local/elsereno/internal/outputs/stix"
 	"local/elsereno/internal/scanner"
 	"local/elsereno/internal/scope"
@@ -33,12 +34,14 @@ func newScanCmd() *cobra.Command {
 			"port, probes every target; opt-in plugins such as " +
 			"s7-exposure run only when named in --plugin). The same " +
 			"per-port dispatch as dashboard scans. Findings are emitted in " +
-			"the format selected by --output-format (ndjson|csv|stix), each " +
+			"the format selected by --output-format (ndjson|csv|stix|sarif), each " +
 			"with the target's address and port. With --scope, targets " +
 			"outside the scope file's ranges or ports are dropped before " +
 			"any probe; without it no scope applies (a scope.yaml in the " +
 			"working directory is not read). To probe one plugin on a " +
-			"non-default port, use `fingerprint probe`.\n\n" + profilesHelp(),
+			"non-default port, use `fingerprint probe`. With --fail-on, a " +
+			"completed scan exits 3 when any finding is at or above that " +
+			"severity (for CI gates); every finding is still written.\n\n" + profilesHelp(),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runScan(cmd, opts)
 		},
@@ -57,7 +60,8 @@ func newScanCmd() *cobra.Command {
 	addPacingFlags(cmd, &opts.pacingFlags)
 	cmd.Flags().StringSliceVar(&opts.plugins, "plugin", nil,
 		"plugins to run, repeatable or comma-separated (see `elsereno plugins list`); default: every non-opt-in plugin, each on the targets whose port is its default port")
-	cmd.Flags().StringVar(&opts.outputFormat, "output-format", "ndjson", "ndjson|csv|stix")
+	cmd.Flags().StringVar(&opts.outputFormat, "output-format", "ndjson", "ndjson|csv|stix|sarif")
+	cmd.Flags().StringVar(&opts.failOn, "fail-on", "", "exit 3 after a completed scan if any finding is at or above this severity: info|low|medium|high|critical (default: never)")
 	cmd.Flags().StringVar(&opts.outputPath, "output", "-", "output file (`-` for stdout)")
 	cmd.Flags().BoolVar(&opts.noProgress, "no-progress", false, "disable the progress bar")
 	cmd.Flags().StringVar(&opts.vantage, "vantage", "", "label for where this scan runs from (e.g. it-office-vlan), added to every ndjson/stix finding; letters, digits and . _ : - only")
@@ -75,8 +79,10 @@ type scanOpts struct {
 	probeTimeout  time.Duration
 	outputFormat  string
 	outputPath    string
-	noProgress    bool
-	plugins       []string
+	// failOn is the --fail-on severity ("" = never).
+	failOn     string
+	noProgress bool
+	plugins    []string
 	// vantage labels every finding with where the scan ran from.
 	vantage string
 	// scope is the loaded --scope (nil without one).
@@ -165,11 +171,19 @@ func execScan(ctx context.Context, cfg config.Config, opts scanOpts, targets []c
 		}
 	}
 
-	write, cleanup, err := scanOutput(out, opts.outputFormat, opts.vantage)
+	failRank, err := parseFailOn(opts.failOn)
 	if err != nil {
 		return err
 	}
+	write, closeOut, err := scanOutput(out, opts.outputFormat, opts.vantage)
+	if err != nil {
+		return err
+	}
+	// Once: --fail-on flushes before deciding the exit code, and the
+	// buffered formats (stix, sarif) must not be written twice.
+	cleanup := sync.OnceFunc(closeOut)
 	defer cleanup()
+	write, atThreshold := countAtThreshold(write, failRank)
 
 	var pb *telemetry.ProgressBar
 	if !opts.noProgress {
@@ -185,6 +199,10 @@ func execScan(ctx context.Context, cfg config.Config, opts scanOpts, targets []c
 	}
 	_, _ = fmt.Fprintf(os.Stderr, "scan complete: %d findings (from %d targets, %d probes across %d plugins)\n",
 		produced, len(targets), total, len(runs))
+	if n := atThreshold(); n > 0 {
+		cleanup() // flush buffered formats before the exit code is decided
+		return fail(core.ExitFindingsAtThreshold, fmt.Errorf("--fail-on %s: %d findings at or above it", opts.failOn, n))
+	}
 	return nil
 }
 
@@ -320,6 +338,14 @@ func scanOutput(out io.Writer, format, vantage string) (func(core.Finding, core.
 			}, func() {
 				_ = w.Close()
 			}, nil
+	case "sarif":
+		w := sarifout.NewWriter(out, version)
+		w.Vantage = vantage
+		return func(f core.Finding, t core.Target) error {
+				return w.WriteFinding(f, targetAddr(t), int(t.Port))
+			}, func() {
+				_ = w.Close()
+			}, nil
 	case "stix":
 		// STIX 2.1 bundle: buffered in memory + flushed on
 		// cleanup. v1.15 chunk 3.
@@ -331,8 +357,36 @@ func scanOutput(out io.Writer, format, vantage string) (func(core.Finding, core.
 				_ = w.Close()
 			}, nil
 	default:
-		return nil, nil, fail(core.ExitUsage, fmt.Errorf("unknown --output-format %q (ndjson|csv|stix)", format))
+		return nil, nil, fail(core.ExitUsage, fmt.Errorf("unknown --output-format %q (ndjson|csv|stix|sarif)", format))
 	}
+}
+
+// parseFailOn maps --fail-on to a severity rank; -1 means never.
+func parseFailOn(s string) (int, error) {
+	if s == "" {
+		return -1, nil
+	}
+	r := core.SeverityRank(core.Severity(s))
+	if r < 0 {
+		return -1, fail(core.ExitUsage, fmt.Errorf("--fail-on %q: use info, low, medium, high or critical", s))
+	}
+	return r, nil
+}
+
+// countAtThreshold wraps write to count findings at or above rank
+// (never with rank -1). The count is read after the scan; writes are
+// serialised by runPlans' mutex.
+func countAtThreshold(write func(core.Finding, core.Target) error, rank int) (func(core.Finding, core.Target) error, func() int) {
+	n := 0
+	if rank < 0 {
+		return write, func() int { return 0 }
+	}
+	return func(f core.Finding, t core.Target) error {
+		if core.SeverityRank(f.Severity) >= rank {
+			n++
+		}
+		return write(f, t)
+	}, func() int { return n }
 }
 
 // targetAddr renders a target's address, or "" for the zero Target (a

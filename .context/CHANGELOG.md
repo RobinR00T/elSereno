@@ -1,13 +1,15 @@
 ---
 phase: any
 status: living
-last-updated: 2026-11-10
+last-updated: 2026-12-08
 ---
 
 # Context changelog
 
 One-liner per significant change to `.context/` or the codebase.
 
+- 2026-12-08: **MCP, cola de revisión y SARIF**: `elsereno mcp serve` (6 tools de solo lectura + `propose_finding_status`; el asistente propone, una persona decide en el panel Review queue de `serve`); migración 00023 `finding_review_events` de solo inserción; read guard `internal/untrusted` (PITF-118); API `/reviews/pending`, `/findings/{id}/reviews`, `/findings/{id}/review`, `/posture` y paneles Posture y Review queue; `scan --output-format sarif` y `--fail-on` (exit 3); VNC: un puerto cerrado ya no da finding (PITF-117). Dependencia nueva: go-sdk de MCP v1.9.0.
+- 2026-12-06: **sonda VNC de solo lectura**: plugin opt-in `vnc` y verbo `vnc probe` leen la versión RFB y los tipos de seguridad antes de cualquier credencial y marcan None (sin contraseña); envían solo la versión de 12 bytes (test); mapeado en los 5 catálogos de `internal/standards`; 38 plugins (32 + 6 opt-in); docs, man1, chuleta y EXAMPLES con salida real de un servidor de prueba en loopback; spec-grounded, sin captura real.
 - 2026-11-10: **harness de exploits atómico** (PITF-116): `exploits.Run` construye una vez y entrega la copia cuyo hash autorizó; tope de 4096 bytes y payload vacío rechazados antes del gate; contexto cancelado no llega al socket; `exploit run` partido en `authorizeAndSend`/`sendExploit` con test contra listener local; ejemplos del manual y del cheatsheet corregidos (id en mayúsculas, UDP/50000). INSTALL.md unchanged.
 - 2026-11-10: **ritmo unificado en todas las entradas** (PITF-115): `scanner.ResolvePace` puro; `serve` comparte un `HostPacer` y un limitador entre todos sus jobs (antes, dos jobs a la vez sumaban su tope por host contra un PLC); `serve` y `tui --input` toman `--profile`, `--inter-probe-delay` y `--max-conns-per-host`; negativos salen 64 (`scan --retries -1` daba pánico en v2.64.0); `scanner.HostKey`; TODO-vNext sin el mapeo ATT&CK/62443 ya hecho. INSTALL.md unchanged.
 - 2026-11-08: **v2.64.0 publicada** por el workflow de release (45 assets): cosign verify-blob de `checksums.txt`, SHA-256 de tar.gz y deb, `gh attestation verify`, `cosign verify` de la imagen GHCR, pull anónimo y `version` dentro del contenedor (commit ec37f53) correctos. INSTALL.md, TODO.md, MANUAL y _quickref pasan a v2.64.0; las menciones "desde v2.63.2" se quedan. INSTALL.md cambiado (versión de los ejemplos), sin cambios de flujo.

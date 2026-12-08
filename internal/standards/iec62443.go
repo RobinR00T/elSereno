@@ -67,4 +67,5 @@ var iec62443Refs = map[string][]Ref{
 	"xot":            {srConfidentiality, srCommIntegrity},
 	"pbxhttp":        {srConfidentiality, srCommIntegrity},
 	"it-management":  {srUntrustedAccess, srSegmentation},
+	"vnc":            {srAuthzEnforce, srConfidentiality, srUntrustedAccess},
 }

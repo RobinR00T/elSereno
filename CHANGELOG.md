@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`vnc probe` and the opt-in `vnc` plugin: does a VNC server ask for a
+  password?** They read the RFB ProtocolVersion and the security types
+  the server offers before any credential, and flag type 1 (None):
+  anybody who reaches the port gets the desktop. The client writes only
+  its 12-byte version, never chooses a type, never answers the VNC
+  Authentication challenge and never sends a password; a banner that is
+  not RFB gets nothing. The reason string of a refusal is escaped and
+  capped at 512 bytes. Spec-grounded (RFC 6143, IANA registry, nmap
+  `vnc.lua`), not validated against a capture; opt-in (`DefaultPort 0`),
+  run with `--plugin vnc --target host:5900`. Mapped in the five
+  standards catalogues. The default build now registers 38 plugins
+  (32 default sweep + 6 opt-in). A closed port gives no finding (an
+  error, like the other plugins); a port that answers without RFB is a
+  low, unconfirmed finding.
+- **`elsereno mcp serve`: findings for an AI assistant over MCP.** A
+  Model Context Protocol server on stdin/stdout (Go SDK
+  `github.com/modelcontextprotocol/go-sdk` v1.9.0, new dependency) with
+  six read-only tools (`list_findings`, `get_finding`, `explain_score`,
+  `triage`, `standards_for`, `posture`) and `propose_finding_status`.
+  No tool contacts a device, runs a scan or reaches the offensive build.
+  Sources: an NDJSON file (`--findings`, read-only) or `DATABASE_URL`.
+- **The assistant proposes, a person decides.** Migration 00023 adds
+  `finding_review_events`, append-only (a trigger refuses UPDATE), where
+  a decision from source `mcp` is refused by a CHECK and each proposal
+  can be answered once (unique index). Statuses: `open`, `fixed`,
+  `accepted`, `false_positive`; a finding marked fixed counts as open
+  again when a later scan sees it.
+- **Read guard for text a device wrote.** `internal/untrusted` wraps
+  every string ElSereno did not write as `{"untrusted", "flags"}`:
+  invalid UTF-8 replaced, invisible characters removed, control
+  characters escaped, truncated, and flagged `instruction_like` or
+  `role_markup` when it reads like an instruction to an assistant. Used
+  by `mcp serve` and the review API.
+- **Review queue and posture in the dashboard.** `serve` gains the
+  panels *Posture* and *Review queue* and the routes `GET
+  /api/v1/reviews/pending`, `GET /api/v1/findings/{id}/reviews`, `POST
+  /api/v1/findings/{id}/review` (operator role; 401 without an
+  identity, 409 for a proposal already answered) and `GET
+  /api/v1/posture`; 503 without `DATABASE_URL`. The assistant's reason
+  is rendered as text with its flags as badges.
+- **`scan --output-format sarif` and `scan --fail-on <severity>`.** A
+  SARIF 2.1.0 log (one rule per protocol, location `tcp://addr:port`,
+  `security-severity` = score/10, a stable endpoint fingerprint) and
+  exit code 3 when a completed scan has a finding at or above the
+  threshold; every finding is still written. 3 is not a sysexits code,
+  so CI can tell "found something" from "failed to run".
+
+### Security
+
+- **Toolchain go1.26.11** (was go1.26.10) for GO-2026-6859, a header race
+  in `http.MaxBytesReader` that can crash the HTTP/1 server; `serve`
+  reaches it, and the new review `POST` uses `MaxBytesReader`. go.mod
+  and the Dockerfile builder image (`golang:1.26.11-alpine3.24`).
+
 ### Fixed
 
 - **`exploit run` sends exactly the bytes it authorised.** The harness
