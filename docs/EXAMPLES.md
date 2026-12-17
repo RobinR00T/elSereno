@@ -78,7 +78,7 @@ elsereno doctor
 dueño de los sistemas. `doctor` comprueba el entorno:
 
 ```text
-[OK]    go runtime, go1.26.11
+[OK]    go runtime, go1.26.12
 [OK]    platform, darwin/arm64
 [SKIP]  privileged scan, not root; not needed: scan and discover use ordinary TCP/UDP sockets
 [SKIP]  nmap, not on PATH; optional: elsereno never runs it, --input nmap:FILE reads XML made elsewhere

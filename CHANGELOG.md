@@ -111,6 +111,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Toolchain go1.26.12** (was go1.26.11) and **golang.org/x/net 0.64.0**
+  (was 0.62.0) for five advisories govulncheck reaches from `serve` and
+  the scanner: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051
+  and GO-2026-7052 (CPU and memory exhaustion in `net/http` and
+  `mime/multipart` parsing, IDNA processing and trailers, and an HTTP/2
+  proxy connection pooled under the wrong authority). go.mod and the
+  Dockerfile builder image (`golang:1.26.12-alpine3.24`). The x/net
+  update raises x/crypto, x/sync, x/sys, x/term and x/text with it.
 - **Toolchain go1.26.11** (was go1.26.10) for GO-2026-6859, a header race
   in `http.MaxBytesReader` that can crash the HTTP/1 server; `serve`
   reaches it, and the new review `POST` uses `MaxBytesReader`. go.mod

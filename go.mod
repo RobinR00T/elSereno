@@ -2,7 +2,7 @@ module local/elsereno
 
 go 1.26.0
 
-// Toolchain pin: forces Go ≥1.26.11 at build time. 1.26.3 parcheó
+// Toolchain pin: forces Go ≥1.26.12 at build time. 1.26.3 parcheó
 // las 6 CVEs de net/http stdlib que govulncheck reportó contra
 // Go 1.26.2 (GO-2026-4918, -4971, -4977, -4980, -4982, -4986);
 // 1.26.9 (fijado desde el 14-10-2026) parchea GO-2026-6599, -6600,
@@ -13,11 +13,15 @@ go 1.26.0
 // verificación TLS de plaintext-check); 1.26.11 (fijado desde el
 // 08-12-2026) parchea GO-2026-6859 (carrera de cabeceras de
 // MaxBytesReader en el servidor HTTP/1; la alcanzan serve y su ruta
-// POST /findings/{id}/review).
+// POST /findings/{id}/review); 1.26.12 (fijado desde el 17-12-2026)
+// parchea GO-2026-7037, -7039, -7049, -7051 y -7052 (net/http y
+// mime/multipart: consumo de CPU y memoria en cabeceras, tipos de
+// medio, IDNA y trailers, y una conexión HTTP/2 de proxy mal
+// agrupada), que govulncheck alcanza desde serve y el escáner.
 // `go 1.26.0` arriba sigue siendo la versión MÍNIMA de Go
 // lenguaje requerida; `toolchain` selecciona qué compilador
 // real se usa.
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/awnumar/memguard v0.23.0
@@ -43,11 +47,11 @@ require (
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.58.0
-	golang.org/x/net v0.62.0
-	golang.org/x/sync v0.24.0
-	golang.org/x/sys v0.49.0
-	golang.org/x/term v0.47.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sync v0.25.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	golang.org/x/time v0.16.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -109,7 +113,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/oauth2 v0.37.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261005182115-fad411399dd8 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8 // indirect
 	google.golang.org/grpc v1.84.0 // indirect
