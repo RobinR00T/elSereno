@@ -387,6 +387,19 @@ que escribe es una propuesta de estado (`fixed`, `accepted`,
 panel Review queue de `serve`. El asistente no puede cerrar un finding:
 lo impide el código y lo impide la base de datos.
 
+### ¿Puedo aceptar un finding porque es difícil de explotar?
+
+Sí, pero diciendo si alguien lo midió (desde el 17-12-2026). La
+decisión lleva `basis`: `difficulty_assumed` si es una suposición,
+`difficulty_measured` si se probó, y entonces exige la evidencia
+(qué se logró, cuántos intentos de cuántos, qué despliegues, minutos y
+ayuda humana). Lo aceptado por suposición, o sin base, sale en `parked`
+de `GET /api/v1/reviews/exploitability` para repasarlo, y en `priority`
+un finding sin medir cuenta como explotable siempre: la dificultad que
+nadie ha medido no baja la prioridad. ElSereno no explota nada para
+medirlo; registra lo que mida quien haga la prueba (MANUAL §15,
+*Explotabilidad medida*).
+
 ### ¿Un banner puede engañar al asistente?
 
 Lo intenta quien controle el equipo: un banner, un nombre de estación o

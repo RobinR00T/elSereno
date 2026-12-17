@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -11,7 +12,7 @@ import (
 	"local/elsereno/internal/repo"
 )
 
-// PGStore keeps review events in Postgres (migration 00023).
+// PGStore keeps review events in Postgres (migrations 00023 and 00024).
 type PGStore struct{ Q repo.Querier }
 
 // Postgres error codes mapped to review errors.
@@ -22,8 +23,8 @@ const (
 )
 
 const insertSQL = `INSERT INTO finding_review_events
-    (finding_id, kind, status, reason, actor, source, decides)
-SELECT $1, $2, $3, $4, $5, $6, $7
+    (finding_id, kind, status, reason, actor, source, decides, basis, evidence)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb
 WHERE $7::bigint IS NULL OR EXISTS (
     SELECT 1 FROM finding_review_events p
     WHERE p.id = $7 AND p.finding_id = $1 AND p.kind = 'proposal')
@@ -34,8 +35,12 @@ func (s PGStore) Append(ctx context.Context, e Event) (Event, error) {
 	if err := e.Validate(); err != nil {
 		return Event{}, err
 	}
-	err := s.Q.QueryRow(ctx, insertSQL, e.FindingID, string(e.Kind), string(e.Status),
-		e.Reason, e.Actor, string(e.Source), e.Decides).Scan(&e.ID, &e.CreatedAt)
+	evidence, err := encodeEvidence(e.Evidence)
+	if err != nil {
+		return Event{}, err
+	}
+	err = s.Q.QueryRow(ctx, insertSQL, e.FindingID, string(e.Kind), string(e.Status),
+		e.Reason, e.Actor, string(e.Source), e.Decides, string(e.Basis), evidence).Scan(&e.ID, &e.CreatedAt)
 	var pgErr *pgconn.PgError
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -52,7 +57,32 @@ func (s PGStore) Append(ctx context.Context, e Event) (Event, error) {
 	return e, nil
 }
 
-const historySQL = `SELECT id, finding_id, kind, status, reason, actor, source, decides, created_at
+// encodeEvidence returns ev as the text of a JSONB value, or nil.
+func encodeEvidence(ev *Evidence) (*string, error) {
+	if ev == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return nil, fmt.Errorf("review: encode evidence: %w", err)
+	}
+	s := string(b)
+	return &s, nil
+}
+
+// decodeEvidence reads a JSONB evidence column; nil or empty is none.
+func decodeEvidence(raw []byte) (*Evidence, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var ev Evidence
+	if err := json.Unmarshal(raw, &ev); err != nil {
+		return nil, fmt.Errorf("review: decode evidence: %w", err)
+	}
+	return &ev, nil
+}
+
+const historySQL = `SELECT id, finding_id, kind, status, reason, actor, source, decides, created_at, basis, evidence
 FROM finding_review_events WHERE finding_id = $1 ORDER BY id`
 
 // History implements Store.
@@ -68,11 +98,16 @@ func (s PGStore) History(ctx context.Context, findingID string) ([]Event, error)
 	var out []Event
 	for rows.Next() {
 		var e Event
-		var kind, status, source string
-		if err := rows.Scan(&e.ID, &e.FindingID, &kind, &status, &e.Reason, &e.Actor, &source, &e.Decides, &e.CreatedAt); err != nil {
+		var kind, status, source, basis string
+		var evidence []byte
+		if err := rows.Scan(&e.ID, &e.FindingID, &kind, &status, &e.Reason, &e.Actor, &source, &e.Decides,
+			&e.CreatedAt, &basis, &evidence); err != nil {
 			return nil, fmt.Errorf("review: scan history: %w", err)
 		}
-		e.Kind, e.Status, e.Source = Kind(kind), Status(status), Source(source)
+		e.Kind, e.Status, e.Source, e.Basis = Kind(kind), Status(status), Source(source), Basis(basis)
+		if e.Evidence, err = decodeEvidence(evidence); err != nil {
+			return nil, err
+		}
 		out = append(out, e)
 	}
 	return out, rows.Err()
@@ -95,7 +130,8 @@ const undecidedSQL = `e.kind = 'proposal' AND NOT EXISTS (
 func (s PGStore) Pending(ctx context.Context, limit int) ([]Pending, error) {
 	limit = clampLimit(limit)
 	q := `SELECT e.id, e.finding_id, e.status, e.reason, e.actor, e.created_at,
-       l.protocol, l.severity, l.score, host(t.address), t.port, ` + effectiveSQL + `
+       l.protocol, l.severity, l.score, host(t.address), t.port, ` + effectiveSQL + `,
+       e.basis, e.evidence
 FROM finding_review_events e
 JOIN findings l ON l.id = e.finding_id
 JOIN targets t ON t.id = l.target_id
@@ -110,11 +146,16 @@ LIMIT $1`
 	var out []Pending
 	for rows.Next() {
 		var p Pending
-		var status, current string
+		var status, current, basis string
+		var evidence []byte
 		if err := rows.Scan(&p.Proposal.ID, &p.Proposal.FindingID, &status, &p.Proposal.Reason,
 			&p.Proposal.Actor, &p.Proposal.CreatedAt, &p.Protocol, &p.Severity, &p.Score,
-			&p.Address, &p.Port, &current); err != nil {
+			&p.Address, &p.Port, &current, &basis, &evidence); err != nil {
 			return nil, fmt.Errorf("review: scan pending: %w", err)
+		}
+		p.Proposal.Basis = Basis(basis)
+		if p.Proposal.Evidence, err = decodeEvidence(evidence); err != nil {
+			return nil, err
 		}
 		p.Proposal.Kind, p.Proposal.Source = KindProposal, SourceMCP
 		p.Proposal.Status, p.Current = Status(status), Status(current)

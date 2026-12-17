@@ -84,14 +84,49 @@ func (m *MemStore) History(_ context.Context, findingID string) ([]Event, error)
 // effective is Effective over every finding of l's target and protocol.
 // The caller holds mu.
 func (m *MemStore) effective(l FindingInfo) Status {
+	if d := m.lastDecision(l, false); d != nil {
+		return Effective(*d, l.CreatedAt)
+	}
+	return StatusOpen
+}
+
+// lastDecision is the newest decision on any finding of l's target and
+// protocol; withEvidence keeps only decisions that carry a measurement.
+// The caller holds mu.
+func (m *MemStore) lastDecision(l FindingInfo, withEvidence bool) *Event {
 	for i := len(m.events) - 1; i >= 0; i-- {
 		d := m.events[i]
 		f := m.findings[d.FindingID]
-		if d.Kind == KindDecision && f.TargetID == l.TargetID && f.Protocol == l.Protocol {
-			return Effective(d, l.CreatedAt)
+		if d.Kind != KindDecision || f.TargetID != l.TargetID || f.Protocol != l.Protocol {
+			continue
+		}
+		if withEvidence && d.Evidence == nil {
+			continue
+		}
+		return &d
+	}
+	return nil
+}
+
+// exposure builds the Exposure of l, first seen at firstSeen. The
+// caller holds mu.
+func (m *MemStore) exposure(l FindingInfo, firstSeen time.Time) Exposure {
+	x := Exposure{FindingID: l.ID, Protocol: l.Protocol, Severity: l.Severity,
+		Score: l.Score, Address: l.Address, Port: l.Port, CreatedAt: l.CreatedAt,
+		FirstSeen: firstSeen, Factors: l.Factors, Status: StatusOpen}
+	if d := m.lastDecision(l, false); d != nil {
+		at := d.CreatedAt
+		x.Status, x.DecidedAt = Effective(*d, l.CreatedAt), &at
+		// A "fixed" that reverted to open explains nothing about now.
+		if x.Status == d.Status {
+			x.Basis = d.Basis
 		}
 	}
-	return StatusOpen
+	if d := m.lastDecision(l, true); d != nil {
+		ev := *d.Evidence
+		x.Evidence = &ev
+	}
+	return x
 }
 
 func (m *MemStore) undecided(e Event, after int) bool {
@@ -150,13 +185,11 @@ func (m *MemStore) Exposures(_ context.Context, onlyOpen bool, limit int) ([]Exp
 	latest, first := m.latest()
 	var out []Exposure
 	for k, f := range latest {
-		st := m.effective(f)
-		if onlyOpen && st != StatusOpen {
+		x := m.exposure(f, first[k].CreatedAt)
+		if onlyOpen && x.Status != StatusOpen {
 			continue
 		}
-		out = append(out, Exposure{FindingID: f.ID, Protocol: f.Protocol, Severity: f.Severity,
-			Score: f.Score, Address: f.Address, Port: f.Port, CreatedAt: f.CreatedAt,
-			FirstSeen: first[k].CreatedAt, Factors: f.Factors, Status: st})
+		out = append(out, x)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Score != out[j].Score {
@@ -235,4 +268,12 @@ func (m *MemStore) Posture(_ context.Context) (Posture, error) {
 		}
 	}
 	return p, nil
+}
+
+// SetClockForTest replaces the clock of m, so a test in another package
+// gets decision times it can pin in a golden file.
+func SetClockForTest(m *MemStore, now func() time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.now = now
 }

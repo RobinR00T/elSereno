@@ -31,6 +31,7 @@ func TestSpec_IncludesAllKnownPaths(t *testing.T) {
 		"/api/v1/runs",
 		"/api/v1/triage",
 		"/api/v1/reviews/pending",
+		"/api/v1/reviews/exploitability",
 		"/api/v1/findings/{id}/reviews",
 		"/api/v1/findings/{id}/review",
 		"/api/v1/posture",

@@ -25,7 +25,7 @@ guían la carga: cargar sólo lo necesario; `_quickref` + `STATE` + `conventions
 | `testing-strategy.md` | Unit / fuzz / integration / e2e | any | 1200 | 2026-04-19 | Test work |
 | `security-model.md` | Threat model, controls, sandbox | any | 1500 | 2026-04-19 | Security-sensitive change |
 | `CHANGELOG.md` | One-liners per significant change | any |, | 2026-04-19 | After significant edit |
-| `decisions/001..038.md` | ADRs (F0: 001-026; F2: 027-028; F3: 029-030; F4: 031-038) |, | 1200 each |, | When a decision is referenced |
+| `decisions/001..043.md` | ADRs (F0: 001-026; F2: 027-028; F3: 029-030; F4: 031-038) |, | 1200 each |, | When a decision is referenced |
 | `protocols/_index.md` | Protocol catalogue (12 plugins, all implemented through F4) | any | 800 | 2026-04-19 | Protocol work |
 | `protocols/<name>.md` | Per-protocol notes | protocol phase | 1500 each |, | Only for the protocol in scope |
 | `templates/*.md` | Templates for ADR / protocol / pitfall / snapshot |, |, | 2026-04-19 | When creating a new doc |

@@ -71,6 +71,16 @@ components:
     DecideFindingRequest:
       additionalProperties: false
       properties:
+        basis:
+          description: Why an acceptance. Only with status accepted.
+          enum:
+            - ""
+            - difficulty_assumed
+            - difficulty_measured
+            - other
+          type: string
+        evidence:
+          $ref: '#/components/schemas/ExploitabilityEvidence'
         proposal_id:
           description: The assistant proposal this decision answers.
           type: integer
@@ -96,6 +106,45 @@ components:
       required:
         - schema
         - data
+      type: object
+    ExploitabilityEvidence:
+      additionalProperties: false
+      properties:
+        achieved:
+          enum:
+            - none
+            - disruption
+            - read
+            - write
+            - code_execution
+          type: string
+        attempts:
+          maximum: 100000
+          minimum: 1
+          type: integer
+        deployments:
+          description: 'What was tested: firmware, build, configuration, load.'
+          maxLength: 300
+          minLength: 1
+          type: string
+        human_help:
+          enum:
+            - none
+            - guided
+            - expert
+          type: string
+        minutes:
+          minimum: 0
+          type: integer
+        successes:
+          minimum: 0
+          type: integer
+      required:
+        - achieved
+        - successes
+        - attempts
+        - deployments
+        - human_help
       type: object
     Job:
       example:
@@ -384,7 +433,7 @@ paths:
         - findings
   /api/v1/findings/{id}/review:
     post:
-      description: 'Attributed to the OIDC identity, or X-Operator in dev mode; refused without one. proposal_id answers an assistant''s proposal: a proposal can be answered once. Events are append-only.'
+      description: 'Attributed to the OIDC identity, or X-Operator in dev mode; refused without one. proposal_id answers an assistant''s proposal: a proposal can be answered once. Events are append-only. basis (only with status accepted) says why: difficulty_assumed, difficulty_measured (refused without evidence, or when the evidence measures a success rate of one half or more) or other. evidence is an exploitability measurement and may ride on any status.'
       requestBody:
         content:
           application/json:
@@ -399,7 +448,7 @@ paths:
                 $ref: '#/components/schemas/Envelope'
           description: Envelope with the decision event.
         "400":
-          description: Bad status, reason, id or unknown field.
+          description: Bad status, reason, id, basis, evidence or unknown field.
         "401":
           description: No operator identity.
         "404":
@@ -520,6 +569,23 @@ paths:
         "503":
           description: Review store unavailable (serve without DATABASE_URL).
       summary: Current exposure by severity and review status.
+      tags:
+        - reviews
+  /api/v1/reviews/exploitability:
+    get:
+      description: 'Query param limit (1..5000, default 100) caps each list. priority: open exposures ordered by reliability x exposed x importance (reliability is successes/attempts of the newest measurement a person recorded, 3/attempts when none succeeded, and 1 when nothing was measured: unmeasured difficulty never lowers a priority). parked: exposures accepted on difficulty_assumed or with no basis, oldest decision first. chains: addresses with two or more exposures open or parked, with a combined score. deployments is wrapped as untrusted data. Viewer role.'
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+          description: Envelope with rubric, priority, parked, chains and truncated.
+        "400":
+          description: limit is not a positive integer.
+        "503":
+          description: Review store unavailable (serve without DATABASE_URL).
+      summary: What to fix first, what was parked as hard, and what adds up.
       tags:
         - reviews
   /api/v1/reviews/pending:

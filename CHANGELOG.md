@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Exploitability evidence instead of assumed difficulty.** A review
+  decision or proposal can state a `basis` for an acceptance
+  (`difficulty_assumed`, `difficulty_measured`, `other`) and carry an
+  `evidence` record: `achieved` (none, disruption, read, write,
+  code_execution), `successes` of `attempts`, `deployments` tested,
+  `minutes` and `human_help` (none, guided, expert).
+  `difficulty_measured` is refused without evidence, and refused when
+  the evidence measures a success rate of one half or more; a basis is
+  refused on any status other than `accepted`. Migration 00024 adds the
+  two columns to `finding_review_events` and enforces "measured needs
+  evidence" and "basis only on accepted" in the database; its downgrade
+  refuses while any row holds a basis or evidence. Decisions written
+  before it read as "basis not stated". The evidence is typed in by the
+  person who measured it in their own test environment: nothing in
+  ElSereno attempts exploitation to fill it in.
+- **`GET /api/v1/reviews/exploitability`** (viewer; `?limit=` 1..5000,
+  default 100, per list; 503 without `DATABASE_URL`). `priority`: open
+  exposures ordered by reliability x exposed x importance, each with the
+  three terms and where they came from. Reliability is successes over
+  attempts of the newest measurement a person recorded, 3/attempts when
+  none succeeded (rule of three), and 1 when nothing was measured, so
+  difficulty nobody measured never lowers a priority. Exposed is the
+  number of targets with the same protocol; importance is
+  `impact_class`/100 (the score/100 without that factor). `parked`:
+  exposures accepted on `difficulty_assumed` or with no basis, oldest
+  decision first, as the list to look at again. `chains`: addresses with
+  two or more exposures open or parked, with a combined score
+  100 x (1 - product of (1 - score/100)) and `escalates` when that
+  reads as a higher severity than any member. The combined score is a
+  prompt to review them together, not a measurement that the chain
+  works.
+- **Basis and evidence in the other surfaces.** `propose_finding_status`
+  (MCP) takes `basis` and `evidence`, and the server instructions tell
+  the assistant not to propose an acceptance on difficulty without
+  saying whether it was measured, and not to invent evidence. The
+  review history (API and MCP) returns both, with `deployments` wrapped
+  as untrusted text. The SARIF export adds `review_basis` and
+  `exploitability_evidence` to a result's properties. The dashboard's
+  review form has a basis selector (assumed or other); evidence is
+  recorded through the API.
+
 - **`vnc probe` and the opt-in `vnc` plugin: does a VNC server ask for a
   password?** They read the RFB ProtocolVersion and the security types
   the server offers before any credential, and flag type 1 (None):

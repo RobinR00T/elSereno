@@ -47,6 +47,17 @@ validates that weights sum to 1.0 ± 1e-9.
 - **cve_exposure**: weighted known-CVE presence; capped to avoid single-CVE
   domination.
 
+## Priority is not the score (ADR-043)
+
+The score says how bad one finding is. The order to fix things in comes
+from `review.Prioritise`: `reliability x exposed x importance`, where
+reliability is a recorded measurement (successes/attempts) or 1 when
+nobody measured, exposed counts targets with the same protocol, and
+importance is `impact_class`/100. Nothing lowers a score or a severity
+on assumed exploitation difficulty: no factor encodes it, and an
+acceptance on difficulty must state `difficulty_assumed` or carry
+evidence (`internal/review/exploitability.go`).
+
 ## Storage
 
 `findings.factors` is a JSONB with all per-factor sub-scores in

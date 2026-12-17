@@ -35,12 +35,16 @@ func reviewSpecPaths() []Path {
 			Summary: "Decide a finding's status (operator).",
 			Description: "Attributed to the OIDC identity, or X-Operator in dev " +
 				"mode; refused without one. proposal_id answers an assistant's " +
-				"proposal: a proposal can be answered once. Events are append-only.",
+				"proposal: a proposal can be answered once. Events are append-only. " +
+				"basis (only with status accepted) says why: difficulty_assumed, " +
+				"difficulty_measured (refused without evidence, or when the " +
+				"evidence measures a success rate of one half or more) or other. " +
+				"evidence is an exploitability measurement and may ride on any status.",
 			Tags:        tag,
 			RequestBody: &RequestBody{Ref: "DecideFindingRequest", Required: true},
 			Responses: map[string]Response{
 				"201": {Description: "Envelope with the decision event.", Ref: "Envelope"},
-				"400": {Description: "Bad status, reason, id or unknown field."},
+				"400": {Description: "Bad status, reason, id, basis, evidence or unknown field."},
 				"401": {Description: "No operator identity."},
 				"404": {Description: "No such finding, or proposal not on this finding."},
 				"409": {Description: "Proposal already decided."},
@@ -58,7 +62,33 @@ func reviewSpecPaths() []Path {
 				"503": {Description: unavail},
 			},
 		}}},
-	}, reportSpecPaths(tag, unavail)...)
+	}, append(exploitabilitySpecPaths(tag, unavail), reportSpecPaths(tag, unavail)...)...)
+}
+
+// exploitabilitySpecPaths documents the exploitability report, computed
+// from the same review store.
+func exploitabilitySpecPaths(tag []string, unavail string) []Path {
+	return []Path{
+		{URL: "/api/v1/reviews/exploitability", Operations: map[string]Operation{"get": {
+			Summary: "What to fix first, what was parked as hard, and what adds up.",
+			Description: "Query param limit (1..5000, default 100) caps each list. " +
+				"priority: open exposures ordered by reliability x exposed x " +
+				"importance (reliability is successes/attempts of the newest " +
+				"measurement a person recorded, 3/attempts when none succeeded, " +
+				"and 1 when nothing was measured: unmeasured difficulty never " +
+				"lowers a priority). parked: exposures accepted on " +
+				"difficulty_assumed or with no basis, oldest decision first. " +
+				"chains: addresses with two or more exposures open or parked, " +
+				"with a combined score. deployments is wrapped as untrusted " +
+				"data. Viewer role.",
+			Tags: tag,
+			Responses: map[string]Response{
+				"200": {Description: "Envelope with rubric, priority, parked, chains and truncated.", Ref: "Envelope"},
+				"400": {Description: "limit is not a positive integer."},
+				"503": {Description: unavail},
+			},
+		}}},
+	}
 }
 
 // reportSpecPaths documents the export and the trend, read from the
@@ -108,6 +138,22 @@ func reviewSchemas() map[string]Schema {
 				"status":      map[string]any{"type": "string", "enum": []string{"open", "fixed", "accepted", "false_positive"}},
 				"reason":      map[string]any{"type": "string", "maxLength": 1000},
 				"proposal_id": map[string]any{"type": "integer", "description": "The assistant proposal this decision answers."},
+				"basis": map[string]any{"type": "string", "enum": []string{"", "difficulty_assumed", "difficulty_measured", "other"},
+					"description": "Why an acceptance. Only with status accepted."},
+				"evidence": map[string]any{"$ref": "#/components/schemas/ExploitabilityEvidence"},
+			},
+		},
+		"ExploitabilityEvidence": {
+			"type":                 "object",
+			"required":             []string{"achieved", "successes", "attempts", "deployments", "human_help"},
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"achieved":    map[string]any{"type": "string", "enum": []string{"none", "disruption", "read", "write", "code_execution"}},
+				"successes":   map[string]any{"type": "integer", "minimum": 0},
+				"attempts":    map[string]any{"type": "integer", "minimum": 1, "maximum": 100000},
+				"deployments": map[string]any{"type": "string", "minLength": 1, "maxLength": 300, "description": "What was tested: firmware, build, configuration, load."},
+				"minutes":     map[string]any{"type": "integer", "minimum": 0},
+				"human_help":  map[string]any{"type": "string", "enum": []string{"none", "guided", "expert"}},
 			},
 		},
 	}

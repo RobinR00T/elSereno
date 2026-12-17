@@ -9,6 +9,13 @@
 // append-only; the current state is the newest decision, and a finding
 // with no decision is open.
 //
+// An acceptance can state its basis and carry an exploitability
+// measurement (exploitability.go, migration 00024): "hard to exploit" is
+// either measured or marked as assumed. priority.go ranks what is open
+// by reliability x exposed x importance, lists what was parked on
+// unmeasured difficulty and groups the exposures that share an address.
+// The package records and ranks; nothing in it attempts exploitation.
+//
 // Text written by the assistant (a proposal's reason) may carry words a
 // scanned device planted for it, so readers render it through
 // internal/untrusted, never as instructions.

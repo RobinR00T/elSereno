@@ -13,7 +13,7 @@ import (
 
 // maxReviewBody caps POST /findings/{id}/review: a status, a reason of
 // at most 1000 characters and a proposal id fit well inside it.
-const maxReviewBody = 8 << 10
+const maxReviewBody = 8 << 10 // also fits a basis and one evidence record
 
 // reviewEventView is a review event as the API shows it. Reason and
 // actor are wrapped as untrusted data: a proposal's reason is written
@@ -30,6 +30,8 @@ type reviewEventView struct {
 	Source    review.Source  `json:"source"`
 	Decides   *int64         `json:"decides,omitempty"`
 	CreatedAt string         `json:"created_at"`
+	Basis     review.Basis   `json:"basis,omitempty"`
+	Evidence  *evidenceView  `json:"evidence,omitempty"`
 }
 
 func viewEvent(e review.Event) reviewEventView {
@@ -38,6 +40,7 @@ func viewEvent(e review.Event) reviewEventView {
 		Reason: untrusted.Wrap(e.Reason, 1000), Actor: untrusted.Wrap(e.Actor, 200),
 		Source: e.Source, Decides: e.Decides,
 		CreatedAt: e.CreatedAt.UTC().Format(time.RFC3339Nano),
+		Basis:     e.Basis, Evidence: viewEvidence(e.Evidence),
 	}
 }
 
@@ -109,6 +112,11 @@ type decideRequest struct {
 	Reason string `json:"reason"`
 	// ProposalID, when set, is the proposal this decision answers.
 	ProposalID *int64 `json:"proposal_id,omitempty"`
+	// Basis says why an acceptance: difficulty_assumed,
+	// difficulty_measured (needs Evidence) or other.
+	Basis string `json:"basis,omitempty"`
+	// Evidence is an exploitability measurement; allowed on any status.
+	Evidence *review.Evidence `json:"evidence,omitempty"`
 }
 
 // DecideFinding serves POST /api/v1/findings/{id}/review: a person sets
@@ -139,7 +147,8 @@ func DecideFinding(s review.Store) http.Handler {
 			writeReviewError(w, err)
 			return
 		}
-		ev, err := review.Decide(r.Context(), s, r.PathValue("id"), status, req.Reason, operator, req.ProposalID)
+		ev, err := review.DecideWith(r.Context(), s, r.PathValue("id"), status, req.Reason, operator, req.ProposalID,
+			review.Rationale{Basis: review.Basis(req.Basis), Evidence: req.Evidence})
 		if err != nil {
 			writeReviewError(w, err)
 			return
@@ -174,7 +183,9 @@ func writeReviewError(w http.ResponseWriter, err error) {
 		http.Error(w, err.Error(), http.StatusConflict)
 	case errors.Is(err, review.ErrBadStatus), errors.Is(err, review.ErrBadReason),
 		errors.Is(err, review.ErrBadActor), errors.Is(err, review.ErrBadFinding),
-		errors.Is(err, review.ErrBadKind), errors.Is(err, review.ErrAgentDecision):
+		errors.Is(err, review.ErrBadKind), errors.Is(err, review.ErrAgentDecision),
+		errors.Is(err, review.ErrBadBasis), errors.Is(err, review.ErrBadEvidence),
+		errors.Is(err, review.ErrNoEvidence), errors.Is(err, review.ErrEvidenceContradict):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	default:
 		http.Error(w, "review: "+err.Error(), http.StatusInternalServerError)

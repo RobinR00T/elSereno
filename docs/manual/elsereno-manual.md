@@ -930,7 +930,11 @@ curl -X POST http://127.0.0.1:8787/api/v1/findings/<uuid>/review \
 
 Las propuestas las escribe un asistente por `elsereno mcp serve`; la
 decisión es del operador (rol operator con OIDC; 401 sin identidad) y
-queda en una tabla de solo inserción (migración 00023).
+queda en una tabla de solo inserción (migración 00023). Desde el
+17-12-2026 la decisión puede llevar `basis` y `evidence`, y `GET
+/api/v1/reviews/exploitability` ordena lo abierto por fiabilidad,
+equipos expuestos e importancia (`docs/MANUAL.md`, *Explotabilidad
+medida*).
 
 Panel admin + self-audit:
 
