@@ -216,6 +216,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address, so `::ffff:192.0.2.1` and `192.0.2.1` share one budget in
   callers that do not go through `Dedupe` (discover).
 
+### Documentation
+
+- **`WHATSNEW.md`:** a short, user-facing summary per version, linked from
+  the README. The README quick install, the Spanish use-case manual and the
+  ROADMAP pointed at v1.15.0 as the latest release; they now point at
+  v2.64.0 (the manual's plugin count goes from 17 to 37, checked against a
+  v2.64.0 build).
+
 ## [2.64.0] - 2026-11-08
 
 ### Security
