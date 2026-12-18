@@ -81,6 +81,12 @@ func writeSARIFExport(buf *bytes.Buffer, rows []review.Exposure, version string)
 			"review_status": string(e.Status),
 			"first_seen":    e.FirstSeen.UTC().Format(time.RFC3339Nano),
 		}
+		if e.Basis != review.BasisUnstated {
+			extra["review_basis"] = string(e.Basis)
+		}
+		if e.Evidence != nil {
+			extra["exploitability_evidence"] = viewEvidence(e.Evidence)
+		}
 		if err := sw.WriteFindingWith(f, e.Address, e.Port, extra); err != nil {
 			return err
 		}

@@ -1057,7 +1057,7 @@ libre. No lee la config ni toca el vault, la base de datos ni la red.
 
 ```bash
 elsereno doctor
-# [OK]    go runtime, go1.26.11
+# [OK]    go runtime, go1.26.12
 # [OK]    platform, darwin/arm64
 # [SKIP]  privileged scan, not root; not needed: scan and discover use ordinary TCP/UDP sockets
 # [SKIP]  nmap, not on PATH; optional: elsereno never runs it, --input nmap:FILE reads XML made elsewhere
@@ -1651,6 +1651,15 @@ identidad. La base de datos lo impone además (migración 00023: una
 decisión con origen `mcp` no entra, cada propuesta se contesta una vez
 y las filas no se editan). Como mucho 100 propuestas por proceso.
 
+**Base y evidencia (desde el 17-12-2026).** Una propuesta `accepted`
+puede llevar `basis` (`difficulty_assumed`, `difficulty_measured`,
+`other`) y `evidence` (una medición de explotabilidad, §15, *Explotabilidad
+medida*). `difficulty_measured` sin evidencia se rechaza: el asistente no
+puede presentar una suposición como una medición, y las instrucciones del
+servidor le dicen que no rebaje un finding por una dificultad que nadie
+ha medido ni invente evidencia. El asistente no tiene ninguna tool que
+mida nada: la evidencia es la que le dé el usuario.
+
 **Read guard.** Todo texto que el servidor no escribió (la etiqueta de
 vantage del fichero, el motivo de otra propuesta, el nombre del cliente)
 sale como `{"untrusted": "...", "flags": [...]}`: escapado, truncado y
@@ -1713,6 +1722,12 @@ Tras `elsereno serve`, abre `http://127.0.0.1:8787`. Verás:
   marcado fixed vuelve a contar como open si un scan posterior lo ve.
   Debajo, cuatro enlaces descargan lo expuesto en SARIF 2.1.0 o en
   Markdown, solo lo abierto o todo (`/api/v1/findings/export`).
+- **Review queue**: el formulario lleva un selector *If accepting, on
+  what basis* (desde el 17-12-2026). Se envía solo cuando la decisión es
+  `accepted`: `hard to exploit (assumed, not measured)` u `other`. Una
+  aceptación sin base, o por dificultad supuesta, sale en la lista de
+  aparcados de `/api/v1/reviews/exploitability`. La base *measured*
+  exige evidencia y se registra por la API.
 - **Trend** (desde el 08-12-2026): por día UTC, los pares target y
   protocolo vistos por primera vez, por severidad, y las decisiones
   `fixed`; debajo, el MTTR por severidad (de la primera vez que se vio
@@ -2341,13 +2356,15 @@ peticiones seguidas a `/api/v1/health` desde loopback devuelven `200
 |--------|-----------------------------------|---------------------------------------------------------|
 | GET    | `/api/v1/reviews/pending`         | Propuestas sin contestar, de mayor score (`?limit=` 1..200). Viewer. |
 | GET    | `/api/v1/findings/{id}/reviews`   | Historial de revisión de un finding y su estado actual. Viewer. |
-| POST   | `/api/v1/findings/{id}/review`    | Decisión: `{"status", "reason", "proposal_id"?}`. Operator; 401 sin identidad, 409 si la propuesta ya se contestó. |
+| POST   | `/api/v1/findings/{id}/review`    | Decisión: `{"status", "reason", "proposal_id"?, "basis"?, "evidence"?}`. Operator; 401 sin identidad, 409 si la propuesta ya se contestó, 400 si la base o la evidencia no cuadran. |
+| GET    | `/api/v1/reviews/exploitability`  | Qué arreglar primero, qué se aparcó por difícil y qué se suma en un mismo host (`?limit=` 1..5000, por defecto 100, por lista). Viewer. |
 | GET    | `/api/v1/posture`                 | Expuesto ahora por severidad y estado, y propuestas en cola. Viewer. |
 | GET    | `/api/v1/findings/export`         | Lo expuesto como fichero: `?format=sarif\|markdown`, `?status=open\|all` (por defecto open), `?limit=` 1..5000. Viewer. |
 | GET    | `/api/v1/trend`                   | Nuevos por día y severidad, fixed por día, MTTR por severidad y backlog (`?days=` 1..365, por defecto 30). Viewer. |
 
 `reason` y `actor` salen envueltos como dato no confiable
-(`{"untrusted", "flags"}`). Sin `DATABASE_URL` las seis dan 503.
+(`{"untrusted", "flags"}`), igual que `deployments` dentro de una
+evidencia. Sin `DATABASE_URL` las siete dan 503.
 
 El export es el finding más reciente de cada target y protocolo con su
 estado efectivo; lleva `Content-Disposition: attachment` y
@@ -2360,6 +2377,128 @@ curl -s -H "Authorization: Bearer $TOKEN" \
   'http://127.0.0.1:8787/api/v1/findings/export?format=markdown&status=open' -o expuesto.md
 curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8787/api/v1/trend?days=30'
 ```
+
+#### Explotabilidad medida (desde el 17-12-2026)
+
+"Es difícil de explotar" deja de valer como motivo suelto para aceptar un
+finding. La decisión dice en qué se apoya y, si hay medición, la lleva
+dentro. ElSereno **registra y ordena** esas mediciones; no las produce:
+ningún comando intenta explotar nada para rellenarlas. Las escribe quien
+hizo la prueba, en un entorno suyo y autorizado.
+
+`basis` (solo con `status: accepted`):
+
+| Valor | Significa |
+|-------|-----------|
+| (vacío) | No se dijo. Es el caso de toda decisión anterior a la migración 00024. |
+| `difficulty_assumed` | Se cree difícil de explotar y nadie lo ha medido. |
+| `difficulty_measured` | Se probó y se midió como difícil. Exige `evidence`, y se rechaza si la tasa de éxito medida es de la mitad o más. |
+| `other` | Otro motivo: control compensatorio, fecha de retirada, decisión del dueño. |
+
+`evidence` (en cualquier estado; una medición sobre un finding que sigue
+`open` es lo que lo ordena):
+
+| Campo | Valores |
+|-------|---------|
+| `achieved` | Lo más lejos que llegó algún intento: `none`, `disruption`, `read`, `write`, `code_execution`. Es `none` exactamente cuando `successes` es 0. |
+| `successes`, `attempts` | La fiabilidad: cuántos intentos lo lograron, de cuántos (`attempts` 1..100000). |
+| `deployments` | Qué se probó (firmware, build, configuración, carga), 1..300 caracteres. El resultado vale para eso y no dice nada del resto. |
+| `minutes` | Minutos de trabajo de la medición; 0 si no se apuntó. |
+| `human_help` | `none` (sin atender), `guided` (alguien lo guio), `expert` (lo condujo un desarrollador de exploits). |
+
+Medido sin medición se rechaza, y medido con una tasa alta también
+(salida real del handler, almacén en memoria, 17-12-2026):
+
+```text
+POST /api/v1/findings/<uuid>/review
+{"status":"accepted","reason":"hace falta la clave del HMI","basis":"difficulty_measured"}
+HTTP 400
+review: difficulty_measured needs evidence; without a measurement use difficulty_assumed
+
+{"status":"accepted","basis":"difficulty_measured","evidence":{"achieved":"read","successes":9,"attempts":10,"deployments":"imagen del HMI, RealVNC 6.1","minutes":20,"human_help":"none"}}
+HTTP 400
+review: the evidence measures a success rate too high to call difficult: 9 of 10
+
+{"status":"accepted","reason":"hace falta la clave del HMI","basis":"difficulty_assumed"}
+HTTP 201
+```
+
+`GET /api/v1/reviews/exploitability` devuelve tres listas calculadas
+sobre el finding más reciente de cada target y protocolo:
+
+- **`priority`**: lo abierto, ordenado por
+  `reliability x exposed x importance`. `reliability` es
+  `successes/attempts` de la medición más reciente que registró una
+  persona; `3/attempts` si ningún intento funcionó (regla del tres: unos
+  cuantos fallos no demuestran una tasa cero, solo que probablemente
+  está por debajo de 3/n); y **1 si nadie midió nada**, de modo que una
+  dificultad sin medir nunca baja una prioridad. `exposed` es cuántos
+  targets del listado muestran el mismo protocolo (cuántos equipos
+  comparten el arreglo). `importance` es el factor `impact_class`/100, o
+  score/100 si el finding no lo trae. Cada fila dice de dónde salió cada
+  término (`reliability_from`: `measured` o `assumed`;
+  `importance_from`: `impact_class` o `score`). `value` ordena; no es un
+  score ni tiene rango fijo.
+- **`parked`**: lo aceptado por `difficulty_assumed` o sin base, de la
+  decisión más antigua a la más nueva. Es la lista a repasar: cuanto más
+  tiempo lleva una suposición en pie, más han cambiado las formas de
+  explotarla.
+- **`chains`**: direcciones con dos o más exposiciones abiertas o
+  aparcadas. `combined` es `100 x (1 - producto de (1 - score/100))`:
+  nunca menos que el miembro más alto, y más cuantos más miembros.
+  `escalates` es `true` cuando eso da una severidad por encima de la de
+  cualquier miembro. Es una señal para revisarlos juntos, no una medición
+  de que la cadena funcione: el vínculo es solo "misma dirección".
+
+Ejemplo (el de `internal/web/handlers/testdata/exploitability.golden.json`,
+que el test `TestExploitabilityReport` compara byte a byte; aquí
+abreviado a una fila por lista): un PLC con S7 medido en laboratorio
+(18 de 20) y un VNC aparcado por difícil sin medir, y tres equipos
+Modbus sin medición.
+
+```json
+{
+  "priority": [
+    {"finding_id": "aaaaaaaa-0000-0000-0000-000000000003", "protocol": "modbus",
+     "severity": "medium", "score": 52, "address": "192.0.2.21", "port": 502, "status": "open",
+     "priority": {"value": 2.1, "reliability": 1, "reliability_from": "assumed",
+                  "exposed": 3, "importance": 0.7, "importance_from": "impact_class"}},
+    {"finding_id": "aaaaaaaa-0000-0000-0000-000000000001", "protocol": "s7",
+     "severity": "high", "score": 78, "address": "192.0.2.10", "port": 102, "status": "open",
+     "evidence": {"achieved": "write", "successes": 18, "attempts": 20,
+                  "deployments": {"untrusted": "S7-1200 fw 4.2 and 4.4, default protection level"},
+                  "minutes": 45, "human_help": "none"},
+     "priority": {"value": 0.81, "reliability": 0.9, "reliability_from": "measured",
+                  "exposed": 1, "importance": 0.9, "importance_from": "impact_class"}}
+  ],
+  "parked": [
+    {"finding_id": "aaaaaaaa-0000-0000-0000-000000000002", "protocol": "vnc",
+     "severity": "medium", "score": 55, "address": "192.0.2.10", "port": 5900,
+     "status": "accepted", "basis": "difficulty_assumed", "decided_at": "2026-12-02T11:00:00Z"}
+  ],
+  "chains": [
+    {"address": "192.0.2.10", "combined": 90, "severity": "critical",
+     "escalates": true, "parked": 1, "members": ["s7 (78, open)", "vnc (55, accepted)"]}
+  ],
+  "truncated": false
+}
+```
+
+(En la respuesta real `members` son las exposiciones completas y cada
+fila lleva `first_seen`; el fichero golden tiene la salida entera.) Los
+tres Modbus van delante del S7 aunque puntúan menos, porque comparten un
+solo arreglo (1 x 3 x 0,70 = 2,1 frente a 0,9 x 1 x 0,90 = 0,81). El PLC
+de 192.0.2.10 sale como cadena crítica: un S7 high y un VNC medium que
+alguien aceptó por difícil sin medirlo.
+
+Límites, dichos de una vez. `exposed` cuenta dentro de lo que ElSereno
+ha escaneado y guarda (hasta 5000 exposiciones; `truncated` avisa), no en
+internet. La rúbrica es la aproximada que propone OpenAI en "Dynamic
+Weird Machine Programming" (15-12-2026): fiabilidad por sistemas
+expuestos por importancia. Una evidencia vale para los `deployments`
+que nombra y para el método con que se midió: un método mejor puede dar
+otra tasa, así que una medición antigua también caduca. La exportación
+SARIF añade `review_basis` y `exploitability_evidence` a `properties`.
 
 ### Audit + Cadence
 

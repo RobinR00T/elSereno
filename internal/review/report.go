@@ -18,6 +18,14 @@ type Exposure struct {
 	FirstSeen time.Time      `json:"first_seen"`
 	Factors   map[string]int `json:"factors,omitempty"`
 	Status    Status         `json:"status"`
+	// Basis is the basis of the decision that gives Status; empty when
+	// no decision applies or it stated none.
+	Basis Basis `json:"basis,omitempty"`
+	// DecidedAt is when that decision was taken; nil with no decision.
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+	// Evidence is the newest exploitability measurement a person
+	// recorded for this target and protocol, whatever it decided.
+	Evidence *Evidence `json:"evidence,omitempty"`
 }
 
 // TrendDay is one UTC day of the trend: target/protocol pairs seen for

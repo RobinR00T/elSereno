@@ -498,6 +498,13 @@ const overviewHTML = `<!doctype html>
       <form id="review-form" class="row">
         <label>Operator <input id="review-operator" type="text" maxlength="200" placeholder="dev mode only; OIDC identity wins" autocomplete="off"></label>
         <label>Reason <input id="review-reason" type="text" maxlength="1000" placeholder="why (recorded with the decision)" autocomplete="off"></label>
+        <label title="Sent only when the decision is 'accepted'. An acceptance with no basis, or on assumed difficulty, is listed for re-review at /api/v1/reviews/exploitability. 'Measured' needs evidence and is recorded through the API.">If accepting, on what basis
+          <select id="review-basis">
+            <option value="">not stated</option>
+            <option value="difficulty_assumed">hard to exploit (assumed, not measured)</option>
+            <option value="other">other (compensating control, decommission…)</option>
+          </select>
+        </label>
         <span class="sub" id="review-status"></span>
       </form>
       <table id="reviews-table">
@@ -1275,6 +1282,8 @@ const overviewHTML = `<!doctype html>
     if (op) headers["X-Operator"] = op;
     var proposal = parseInt(btn.dataset.proposal, 10);
     var payload = {status: btn.dataset.status, reason: reason};
+    var basis = (document.getElementById("review-basis") || {}).value || "";
+    if (basis && payload.status === "accepted") payload.basis = basis;
     if (isFinite(proposal)) payload.proposal_id = proposal;
     if (status) status.textContent = "recording…";
     fetch("/api/v1/findings/" + encodeURIComponent(btn.dataset.finding) + "/review", {

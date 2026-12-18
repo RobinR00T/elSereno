@@ -181,6 +181,7 @@ func mountReviewRoutes(mux *http.ServeMux, deps APIV1Deps) {
 	}
 	v := deps.AuthVerifier
 	mux.Handle("GET /api/v1/reviews/pending", wrapWithRole(v, auth.RoleViewer, ReviewsPending(s)))
+	mux.Handle("GET /api/v1/reviews/exploitability", wrapWithRole(v, auth.RoleViewer, Exploitability(s)))
 	mux.Handle("GET /api/v1/findings/{id}/reviews", wrapWithRole(v, auth.RoleViewer, FindingReviews(s)))
 	mux.Handle("POST /api/v1/findings/{id}/review", wrapWithRole(v, auth.RoleOperator, DecideFinding(s)))
 	mux.Handle("GET /api/v1/posture", wrapWithRole(v, auth.RoleViewer, Posture(s)))

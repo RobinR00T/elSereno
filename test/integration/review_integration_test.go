@@ -139,6 +139,61 @@ VALUES ($1, 'decision', 'fixed', 'mcp:test', 'mcp')`, f1)
 		mine.FirstSeen.Sub(t0).Abs() > time.Microsecond || mine.Factors == nil {
 		t.Fatalf("exposure of f2: %+v", mine)
 	}
+	// Migration 00024: the basis and the measurement are stored, read
+	// back, and refused by the database when they contradict each other.
+	if _, err := pool.Exec(ctx, `INSERT INTO finding_review_events (finding_id, kind, status, actor, source, basis)
+VALUES ($1, 'decision', 'accepted', 'x', 'web', 'difficulty_measured')`, f2); err == nil {
+		t.Fatal("database accepted a measured basis with no evidence")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO finding_review_events (finding_id, kind, status, actor, source, basis)
+VALUES ($1, 'decision', 'open', 'x', 'web', 'other')`, f2); err == nil {
+		t.Fatal("database accepted a basis on a status other than accepted")
+	}
+	ev := review.Evidence{Achieved: review.AchievedRead, Successes: 3, Attempts: 30,
+		Deployments: "RealVNC 6.1, HMI image", Minutes: 60, HumanHelp: review.HelpGuided}
+	if _, err := review.DecideWith(ctx, s, f2, review.StatusOpen, "lab", "ana", nil, review.Rationale{Evidence: &ev}); err != nil {
+		t.Fatalf("decide with evidence: %v", err)
+	}
+	pp, err := review.ProposeWith(ctx, s, f2, review.StatusAccepted, "hard", "mcp:test",
+		review.Rationale{Basis: review.BasisDifficultyAssumed})
+	if err != nil {
+		t.Fatalf("propose with basis: %v", err)
+	}
+	pend, err = s.Pending(ctx, 200)
+	if err != nil {
+		t.Fatalf("pending: %v", err)
+	}
+	seen := false
+	for _, x := range pend {
+		if x.Proposal.ID == pp.ID {
+			seen = x.Proposal.Basis == review.BasisDifficultyAssumed && x.Proposal.Evidence == nil
+		}
+	}
+	if !seen {
+		t.Fatalf("pending proposal lost its basis: %+v", pend)
+	}
+	if _, err := review.DecideWith(ctx, s, f2, review.StatusAccepted, "", "luis", &pp.ID,
+		review.Rationale{Basis: review.BasisDifficultyAssumed}); err != nil {
+		t.Fatalf("accept on assumed difficulty: %v", err)
+	}
+	h, err = s.History(ctx, f2)
+	if err != nil || len(h) != 3 || h[0].Evidence == nil || *h[0].Evidence != ev || h[2].Basis != review.BasisDifficultyAssumed {
+		t.Fatalf("history of f2: %+v %v", h, err)
+	}
+	ex, err = s.Exposures(ctx, false, 5000)
+	if err != nil {
+		t.Fatalf("exposures: %v", err)
+	}
+	mine = nil
+	for i := range ex {
+		if ex[i].FindingID == f2 {
+			mine = &ex[i]
+		}
+	}
+	if mine == nil || mine.Status != review.StatusAccepted || mine.Basis != review.BasisDifficultyAssumed ||
+		mine.DecidedAt == nil || mine.Evidence == nil || *mine.Evidence != ev || !review.IsParked(*mine) {
+		t.Fatalf("exposure of f2 after the acceptance: %+v", mine)
+	}
 	// Trend: the fix of today is counted and gives a high MTTR sample.
 	tr, err := s.Trend(ctx, 2)
 	if err != nil {

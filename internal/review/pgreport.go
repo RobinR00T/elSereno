@@ -25,10 +25,14 @@ func (s PGStore) Exposures(ctx context.Context, onlyOpen bool, limit int) ([]Exp
 fs AS (` + firstSeenSQL + `),
 x AS (
     SELECT l.id, l.protocol, l.severity, l.score, host(t.address) AS address, t.port, l.created_at,
-           fs.created_at AS first_seen, l.factors, ` + effectiveSQL + ` AS status
+           fs.created_at AS first_seen, l.factors, ` + effectiveSQL + ` AS status,
+           dec.status AS decided_status, dec.basis, dec.created_at AS decided_at, ev.evidence
     FROM l JOIN targets t ON t.id = l.target_id
-    JOIN fs ON fs.target_id = l.target_id AND fs.protocol = l.protocol)
-SELECT id, protocol, severity, score, address, port, created_at, first_seen, factors, status
+    JOIN fs ON fs.target_id = l.target_id AND fs.protocol = l.protocol
+    LEFT JOIN LATERAL (` + lastDecisionSQL + ` ORDER BY d.id DESC LIMIT 1) dec ON true
+    LEFT JOIN LATERAL (` + lastDecisionSQL + ` AND d.evidence IS NOT NULL ORDER BY d.id DESC LIMIT 1) ev ON true)
+SELECT id, protocol, severity, score, address, port, created_at, first_seen, factors, status,
+       decided_status, basis, decided_at, evidence
 FROM x WHERE NOT $1 OR status = 'open'
 ORDER BY score DESC, id
 LIMIT $2`
@@ -39,22 +43,45 @@ LIMIT $2`
 	defer rows.Close()
 	var out []Exposure
 	for rows.Next() {
-		var e Exposure
-		var factors []byte
-		var status string
-		if err := rows.Scan(&e.FindingID, &e.Protocol, &e.Severity, &e.Score, &e.Address, &e.Port,
-			&e.CreatedAt, &e.FirstSeen, &factors, &status); err != nil {
-			return nil, fmt.Errorf("review: scan exposure: %w", err)
+		e, err := scanExposure(rows.Scan)
+		if err != nil {
+			return nil, err
 		}
-		if len(factors) > 0 {
-			if err := json.Unmarshal(factors, &e.Factors); err != nil {
-				return nil, fmt.Errorf("review: factors of %s: %w", e.FindingID, err)
-			}
-		}
-		e.Status = Status(status)
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// lastDecisionSQL selects the decisions on any finding of the same
+// target and protocol as the finding aliased l; the caller adds the
+// ORDER BY and LIMIT. MemStore.lastDecision is the same rule.
+const lastDecisionSQL = `SELECT d.status, d.basis, d.created_at, d.evidence
+    FROM finding_review_events d JOIN findings f2 ON f2.id = d.finding_id
+    WHERE f2.target_id = l.target_id AND f2.protocol = l.protocol AND d.kind = 'decision'`
+
+// scanExposure reads one row of the Exposures query.
+func scanExposure(scan func(...any) error) (Exposure, error) {
+	var e Exposure
+	var factors, evidence []byte
+	var status string
+	var decided, basis *string
+	if err := scan(&e.FindingID, &e.Protocol, &e.Severity, &e.Score, &e.Address, &e.Port,
+		&e.CreatedAt, &e.FirstSeen, &factors, &status, &decided, &basis, &e.DecidedAt, &evidence); err != nil {
+		return Exposure{}, fmt.Errorf("review: scan exposure: %w", err)
+	}
+	if len(factors) > 0 {
+		if err := json.Unmarshal(factors, &e.Factors); err != nil {
+			return Exposure{}, fmt.Errorf("review: factors of %s: %w", e.FindingID, err)
+		}
+	}
+	e.Status = Status(status)
+	// A "fixed" that reverted to open explains nothing about now.
+	if decided != nil && basis != nil && *decided == status {
+		e.Basis = Basis(*basis)
+	}
+	var err error
+	e.Evidence, err = decodeEvidence(evidence)
+	return e, err
 }
 
 // Trend implements Store.

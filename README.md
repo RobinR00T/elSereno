@@ -41,6 +41,18 @@ queue. The dashboard also draws the trend (new and fixed per day, mean
 time to remediate per severity) and exports what is exposed as SARIF or
 Markdown.
 
+A finding accepted because "it is hard to exploit" has to say whether
+anybody measured that. A decision carries a basis (`difficulty_assumed`,
+`difficulty_measured`, `other`) and, optionally, an exploitability
+measurement (what was achieved, successes out of attempts, which
+deployments were tested, minutes, human help); "measured" without a
+measurement is refused. `GET /api/v1/reviews/exploitability` then gives
+three lists: open findings ordered by reliability x exposed systems x
+importance (unmeasured difficulty counts as fully reliable), what was
+parked on unmeasured difficulty, and the hosts where several findings
+add up. ElSereno records and ranks these measurements; it does not
+produce them (see [ADR-043](.context/decisions/043-exploitability-evidence.md)).
+
 Named after the *sereno*, the Spanish night watchman who carried a keyring
 able to open every portal in the neighbourhood.
 

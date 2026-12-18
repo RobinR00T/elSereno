@@ -1,11 +1,12 @@
 # syntax=docker/dockerfile:1.7
 # Stay in sync with go.mod (go 1.26.0 since the pgx 5.11 update;
-# toolchain go1.26.11 since 2026-12-08, for GO-2026-6859 in net/http;
-# 1.26.10 before, for GO-2026-6809) and the CI matrix. 1.26.11 on Alpine 3.24 is the library/golang tag
+# toolchain go1.26.12 since 2026-12-17, for GO-2026-7037, -7039, -7049,
+# -7051 and -7052 in net/http and mime/multipart; 1.26.11 before, for
+# GO-2026-6859) and the CI matrix. 1.26.12 on Alpine 3.24 is the library/golang tag
 # that carries both the toolchain Go version AND a patched Alpine
 # userland (the 1.26 patches moved off Alpine 3.22, whose newest 1.26
 # tag is only 1.26.0).
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 ARG ALPINE_VERSION=3.24
 FROM golang:${GO_VERSION}-alpine${ALPINE_VERSION} AS builder
 

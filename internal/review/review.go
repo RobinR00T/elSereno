@@ -76,6 +76,9 @@ type Event struct {
 	Source    Source    `json:"source"`
 	Decides   *int64    `json:"decides,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
+	// Rationale is why, in a form a query can read: the basis of an
+	// acceptance and the exploitability evidence (exploitability.go).
+	Rationale
 }
 
 // ParseStatus returns s as a Status or ErrBadStatus.
@@ -104,7 +107,7 @@ func (e Event) Validate() error {
 	if n := utf8.RuneCountInString(e.Actor); !utf8.ValidString(e.Actor) || n == 0 || n > MaxActor {
 		return ErrBadActor
 	}
-	return nil
+	return e.validate(e.Status)
 }
 
 // validateKind checks kind, source and decides together: only a
@@ -167,22 +170,34 @@ type Store interface {
 
 // Propose records an assistant's proposal. It never changes the state.
 func Propose(ctx context.Context, s Store, findingID string, status Status, reason, actor string) (Event, error) {
+	return ProposeWith(ctx, s, findingID, status, reason, actor, Rationale{})
+}
+
+// ProposeWith is Propose with a basis and exploitability evidence.
+func ProposeWith(ctx context.Context, s Store, findingID string, status Status, reason, actor string, why Rationale) (Event, error) {
 	if s == nil {
 		return Event{}, ErrNoStore
 	}
 	return s.Append(ctx, Event{FindingID: findingID, Kind: KindProposal, Status: status,
-		Reason: reason, Actor: actor, Source: SourceMCP})
+		Reason: reason, Actor: actor, Source: SourceMCP, Rationale: why})
 }
 
 // Decide records a person's decision from the dashboard. decides, when
 // not nil, is the proposal it answers: approving it means status equals
 // the proposal's; rejecting it means any other status (usually open).
 func Decide(ctx context.Context, s Store, findingID string, status Status, reason, actor string, decides *int64) (Event, error) {
+	return DecideWith(ctx, s, findingID, status, reason, actor, decides, Rationale{})
+}
+
+// DecideWith is Decide with a basis and exploitability evidence. The
+// basis is the decider's own: approving a proposal does not inherit the
+// proposal's basis or evidence, the person states them again.
+func DecideWith(ctx context.Context, s Store, findingID string, status Status, reason, actor string, decides *int64, why Rationale) (Event, error) {
 	if s == nil {
 		return Event{}, ErrNoStore
 	}
 	return s.Append(ctx, Event{FindingID: findingID, Kind: KindDecision, Status: status,
-		Reason: reason, Actor: actor, Source: SourceWeb, Decides: decides})
+		Reason: reason, Actor: actor, Source: SourceWeb, Decides: decides, Rationale: why})
 }
 
 // Current returns the state a history leaves a finding in.

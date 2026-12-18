@@ -78,7 +78,7 @@ elsereno doctor
 dueño de los sistemas. `doctor` comprueba el entorno:
 
 ```text
-[OK]    go runtime, go1.26.11
+[OK]    go runtime, go1.26.12
 [OK]    platform, darwin/arm64
 [SKIP]  privileged scan, not root; not needed: scan and discover use ordinary TCP/UDP sockets
 [SKIP]  nmap, not on PATH; optional: elsereno never runs it, --input nmap:FILE reads XML made elsewhere
@@ -904,6 +904,32 @@ curl -s -X POST http://127.0.0.1:18787/api/v1/findings/<uuid>/review \
     -d '{"status":"accepted","reason":"diodo de datos verificado en planta","proposal_id":1}'
 curl -s http://127.0.0.1:18787/api/v1/posture
 ```
+
+Aceptar por "difícil de explotar" pide decir si se midió (desde el
+17-12-2026), y la lista de qué arreglar primero sale de ahí:
+
+```bash
+# Sin medición: se acepta como supuesto y queda en la lista de aparcados.
+curl -s -X POST http://127.0.0.1:18787/api/v1/findings/<uuid>/review \
+    -H "X-Operator: alice" -H "Content-Type: application/json" \
+    -d '{"status":"accepted","reason":"hace falta la clave del HMI","basis":"difficulty_assumed"}'
+# Con medición: 0 de 30 en laboratorio, el finding sigue abierto y baja en el orden.
+curl -s -X POST http://127.0.0.1:18787/api/v1/findings/<uuid>/review \
+    -H "X-Operator: alice" -H "Content-Type: application/json" \
+    -d '{"status":"open","reason":"prueba en laboratorio","evidence":{"achieved":"none","successes":0,"attempts":30,"deployments":"imagen del HMI, RealVNC 6.1","minutes":60,"human_help":"guided"}}'
+# Prioridad, aparcados y cadenas.
+curl -s 'http://127.0.0.1:18787/api/v1/reviews/exploitability?limit=20'
+```
+
+Las dos primeras devuelven 201 con el evento (`"basis":
+"difficulty_assumed"` en una, el bloque `evidence` con `deployments`
+envuelto en la otra); `"basis":"difficulty_measured"` sin `evidence`
+devuelve `400 review: difficulty_measured needs evidence; without a
+measurement use difficulty_assumed`. Salidas tomadas del handler con el
+almacén en memoria el 17-12-2026; la respuesta entera de la tercera
+está en `internal/web/handlers/testdata/exploitability.golden.json`. El
+SQL (migración 00024) se ejecutó contra Postgres 16.3 con
+`make test-integration-db` ese mismo día.
 
 Estas tres llamadas no se han ejecutado contra Postgres en esta página
 (no había base de datos en la máquina donde se escribió): el flujo
