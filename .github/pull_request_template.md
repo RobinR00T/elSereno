@@ -17,6 +17,11 @@
       `templates/pitfall.md`.
 - [ ] If a non-obvious design decision was made, added an ADR via
       `templates/adr.md`.
+- [ ] Security: if this PR adds an entry point, a secret, a write path,
+      a network or file dependency, or a crypto import, it updates
+      `docs/security/THREAT-MODEL.md` (and `CRYPTO-INVENTORY.md` for
+      crypto) in the same PR. Findings of the AI security review are
+      answered in the PR.
 - [ ] Conventional Commits; every commit is DCO-signed (`-s`).
 
 ## Notes

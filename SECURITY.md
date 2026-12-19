@@ -36,6 +36,46 @@ surface includes:
   `CommandSpec{Name, Flags, Positional}` and deterministic `--` separator
   (ADR-024).
 
+The full, living threat model is
+[`docs/security/THREAT-MODEL.md`](docs/security/THREAT-MODEL.md); the
+cryptographic inventory is
+[`docs/security/CRYPTO-INVENTORY.md`](docs/security/CRYPTO-INVENTORY.md).
+
+## Patch policy
+
+How fast a vulnerability in ElSereno or in what it depends on gets a
+verified fix on `main`:
+
+| Class | Target |
+|---|---|
+| Critical, reachable from a network input (a probe response, `serve`, the Postgres link) | Fix merged within 24 hours of the advisory |
+| Exploited in the wild, or reachable by govulncheck's call graph | Within 7 days |
+| Present in the module graph but not reachable | Next weekly dependency cycle |
+
+- **Prioritise by exploitation, not by CVSS alone.** Use the EPSS
+  probability (FIRST) and an SSVC decision (CISA) next to the CVSS base
+  score; govulncheck's reachability analysis decides "reachable".
+- **Verify the fix where it runs.** A fix counts when govulncheck on
+  `main` no longer reports it and the released binary or image carries
+  the fixed version (`elsereno version`, the SBOM of the release), not
+  when the PR is opened.
+- **Wait before adopting new releases.** Dependabot proposes version
+  updates only after a cooldown (3 days for patch, 7 for minor, 14 for
+  major) and Renovate waits 3 days; security updates are not delayed.
+  `scripts/audit.sh` fails if an ecosystem loses its cooldown.
+- **Pin what runs in CI.** Every GitHub Action is pinned to a full
+  commit SHA and every CI tool installed with `go install` to a
+  version; `scripts/audit.sh` fails on an unpinned action.
+- The time from advisory to verified fix is tracked as M1 in
+  [`docs/security/METRICS.md`](docs/security/METRICS.md).
+
+## Security review of changes
+
+Every pull request to `main` gets an advisory AI security review
+(`.github/workflows/ai-security-review.yml`) that checks the change
+against the invariants of the threat model. It does not block merges
+yet; the path to a required check is in the threat model, section 5.
+
 ## Security controls (excerpt)
 
 - Postgres TLS required when not loopback (ADR-021).

@@ -111,6 +111,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Living threat model, crypto inventory and security metrics.**
+  `docs/security/THREAT-MODEL.md` (assets, eight entry points, 19
+  threats with control, status and gap), `CRYPTO-INVENTORY.md` (every
+  crypto import, its quantum risk and what moves first) and
+  `METRICS.md` (seven metrics with definition, source and baseline).
+  New open gap recorded: `creds-check reuse --protocol ssh` (offensive
+  build) sends the tested password with `ssh.InsecureIgnoreHostKey()`.
+- **`serve` pins its TLS policy and guards post-quantum key exchange.**
+  `serverTLSConfig` sets TLS 1.2 as the floor and leaves the Go default
+  groups, X25519MLKEM768 first; `internal/web/server_tls_test.go` fails
+  if a client stops negotiating it, if TLS 1.1 is accepted or if
+  `CurvePreferences` is set.
+- **Advisory AI security review on every pull request**
+  (`.github/workflows/ai-security-review.yml`): `pull_request` only,
+  skipped without the `ANTHROPIC_API_KEY` secret (fork PRs), never
+  fails the PR; it reviews against the threat model's invariants
+  (`.github/security-review/instructions.txt`). PR template item for
+  keeping the threat model current.
+- **Every GitHub Action pinned to a commit SHA** (69 references,
+  including three that tracked a branch: `securego/gosec@master`,
+  `aquasecurity/trivy-action@master`, `trufflesecurity/trufflehog@main`),
+  and CI tools installed at fixed versions (govulncheck v1.11.0, gosec
+  v2.30.0, goimports v0.54.0, go-licenses v1.6.0, cyclonedx-gomod
+  v1.12.0, slsa-verifier v2.7.1, gremlins v0.9.2). `scripts/audit.sh`
+  section 3 fails on an unpinned action.
+- **Wait before adopting new releases.** Dependabot `cooldown:` on
+  gomod, github-actions and docker (3/7/14 days patch/minor/major;
+  security updates not delayed), checked by `scripts/audit.sh`.
+  Renovate waits 3 days and its patch auto-merge no longer sets
+  `requiredStatusChecks: null`, which merged without CI.
+- **Patch policy** in `SECURITY.md`: critical and network-reachable
+  within 24 hours, exploited or reachable within 7 days, priority by
+  EPSS and SSVC next to CVSS, a fix counts once verified on `main` and
+  in the release.
 - **Toolchain go1.26.12** (was go1.26.11) and **golang.org/x/net 0.64.0**
   (was 0.62.0) for five advisories govulncheck reaches from `serve` and
   the scanner: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051

@@ -109,7 +109,7 @@ ElSereno trata las PRs de Dependabot con esta política:
 | `patch` (X.Y.Z → X.Y.Z+1) | Auto-merge si CI verde | El workflow `auto-approve-dependabot.yml` |
 | `minor` (X.Y → X.Y+1) | Auto-merge si CI verde | El workflow `auto-approve-dependabot.yml` |
 | `major` (X → X+1) | Label `needs-major-bump-review` + espera humano | Operador |
-| Security advisory | Label `security` + prioridad alta | Operador |
+| Security advisory | Label `security` + prioridad alta; plazos en `SECURITY.md` §"Patch policy" | Operador |
 
 ### Configuración
 
@@ -122,9 +122,21 @@ ElSereno trata las PRs de Dependabot con esta política:
   paquete, con lo que fallaba el job gomod entero (desde el
   30-11-2026). Se sube a mano:
   `go get github.com/charmbracelet/x/exp/teatest@latest`.
+  Cada ecosistema lleva `cooldown:` (3 días patch, 7 minor,
+  14 major): Dependabot no propone una versión hasta que tiene
+  esa edad, así que el auto-merge nunca toma una release del
+  mismo día. Las actualizaciones de seguridad no esperan.
+  `scripts/audit.sh` (sección 3) falla si un ecosistema pierde
+  el `cooldown:`.
+
+- **`renovate.json`**: espera 3 días (`minimumReleaseAge`) y el
+  auto-merge de patch ya no desactiva los checks requeridos
+  (hasta el 19-12-2026 llevaba `requiredStatusChecks: null`,
+  que mergeaba sin CI).
 
 - **`.github/workflows/auto-approve-dependabot.yml`**: escucha
-  `pull_request_target`, usa `dependabot/fetch-metadata@v2`
+  `pull_request_target` (sin checkout del código de la PR),
+  usa `dependabot/fetch-metadata` fijado por SHA (v3.1.0)
   para clasificar el bump, aplica auto-approve + auto-merge
   para minor+patch, label para major.
 

@@ -1,0 +1,31 @@
+Review this change against ElSereno's own invariants. The threat model is
+docs/security/THREAT-MODEL.md; the security model is docs/SECURITY.md.
+Flag a change that breaks any of these:
+
+1. Bytes and strings that came from a scanned device are adversarial. They
+   reach output only through internal/render.SafeBytes, logs only through
+   internal/telemetry.SafeField, and an AI assistant only wrapped by
+   internal/untrusted.
+2. A subprocess starts only through internal/exec.SafeCommand with a typed
+   CommandSpec. Any os/exec use elsewhere is a finding.
+3. Randomness for keys, nonces, tokens and IDs comes only from crypto/rand.
+4. Secrets never travel in argv, a herestring or a plain environment
+   variable without a documented reason; persistent secrets live in a 0600
+   file or the vault.
+5. Code that writes to an industrial device, dials or sends SMS compiles
+   only under the `offensive` build tag and passes its scope and write
+   gates. A write path reachable from the default build is critical.
+6. `serve` binds loopback by default; a non-loopback bind needs TLS, auth
+   and the explicit flags. Postgres outside loopback needs verified TLS.
+7. The audit chain stays append-only and HMAC-linked; nothing rewrites or
+   skips an entry outside the declared purge and compact operations.
+8. A review decision from the MCP source is refused; an assistant proposes,
+   a person decides.
+9. A TLS server or client config that sets CurvePreferences without
+   X25519MLKEM768 drops post-quantum key exchange.
+10. GitHub workflows: third-party actions pinned to a full commit SHA; no
+    pull_request_target job that checks out or runs PR code.
+
+Do not report: InsecureSkipVerify in a fingerprint or detection probe that
+carries a `#nosec G402` with a reason and sends no operator secret; target
+addresses in testdata; the simulators/ directory.

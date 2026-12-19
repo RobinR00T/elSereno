@@ -1,0 +1,68 @@
+name: ai-security-review
+
+# Advisory AI security review of every pull request, threat-model aware.
+#
+# Mode today: ADVISORY. The job never fails the PR (continue-on-error),
+# and it is skipped when the ANTHROPIC_API_KEY secret is absent (forks,
+# or a repo that has not set it). It posts findings as a PR comment and
+# uploads them as an artifact.
+#
+# Why `pull_request` and not `pull_request_target`: the review reads the
+# PR's code. Under pull_request_target that code would run next to a
+# write token and the repo's secrets. Under pull_request a fork PR gets
+# no secrets, so the review simply skips there.
+#
+# Path to a required check (docs/security/THREAT-MODEL.md, "Review on
+# every change"): after 30 days or 20 PRs in advisory mode, compare its
+# findings with what reviewers and CodeQL caught; then drop
+# continue-on-error, make `ai-security-review` a required status check
+# in branch protection, and record exceptions as a PR label
+# `security-review-exception` with the reason in the PR body.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ai-security-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - name: Is the review key configured?
+        id: key
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: echo "present=$HAS_KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Skip notice
+        if: steps.key.outputs.present != 'true'
+        run: echo "::notice::ANTHROPIC_API_KEY not available (fork PR or unset); AI security review skipped."
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.key.outputs.present == 'true'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Security review
+        if: steps.key.outputs.present == 'true'
+        uses: anthropics/claude-code-security-review@0c6a49f1fa56a1d472575da86a94dbc1edb78eda # main 2026-12-19
+        with:
+          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-model: ${{ vars.SECURITY_REVIEW_MODEL }}
+          comment-pr: true
+          upload-results: true
+          exclude-directories: testdata,benchmarks,examples
+          custom-security-scan-instructions: .github/security-review/instructions.txt

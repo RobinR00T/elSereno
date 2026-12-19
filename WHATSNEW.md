@@ -25,6 +25,11 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
   (`auth_state` 90 or higher). Before, no finding was ever a quick win.
 - Dashboard buttons work under the Content Security Policy.
 - Toolchain go1.26.12 and `golang.org/x/net` 0.64.0.
+- `serve` over TLS keeps TLS 1.2 as the floor and negotiates post-quantum
+  hybrid key exchange (X25519MLKEM768) with modern clients; a test guards it.
+- Security documents for reviewers: a living threat model, a cryptographic
+  inventory and security metrics in `docs/security/`, and a patch policy in
+  `SECURITY.md`.
 
 **What you need to do**
 - Run the database migrations (00023 and 00024 are new) before starting

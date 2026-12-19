@@ -142,7 +142,7 @@ else
 fi
 
 # ====================================================================
-hdr "3. Dependabot config schema (no empty arrays)"
+hdr "3. Dependabot config (no empty arrays, cooldown) + Actions pinned by SHA"
 # ====================================================================
 if [ -f .github/dependabot.yml ]; then
     # Schema-quirk we hit: `ignore: []` (and other empty arrays) trip
@@ -156,6 +156,33 @@ if [ -f .github/dependabot.yml ]; then
     fi
 else
     skip "No .github/dependabot.yml found"
+fi
+
+# Wait before adopting a new release: every Dependabot ecosystem carries a
+# `cooldown:` block (version updates only; security updates are not
+# delayed). A release pulled within hours of publication is the window a
+# hijacked upstream uses. docs/security/THREAT-MODEL.md, T-SC-2.
+if [ -f .github/dependabot.yml ]; then
+    N_ECO=$(grep -cE '^[[:space:]]*-[[:space:]]*package-ecosystem:' .github/dependabot.yml)
+    N_COOL=$(grep -cE '^[[:space:]]*cooldown:' .github/dependabot.yml)
+    if [ "$N_ECO" -gt 0 ] && [ "$N_ECO" = "$N_COOL" ]; then
+        ok "Dependabot cooldown set on all $N_ECO ecosystems"
+    else
+        fail "Dependabot cooldown: $N_COOL of $N_ECO ecosystems carry a cooldown: block"
+    fi
+fi
+
+# Every third-party action is pinned to a full commit SHA, so a moved tag
+# or branch cannot change what runs with the repo's token. Dependabot
+# (github-actions ecosystem) bumps the SHA and its version comment.
+UNPINNED=$(grep -nE '^[[:space:]]*(-[[:space:]]*)?uses:' .github/workflows/*.yml 2>/dev/null \
+    | grep -vE "uses:[[:space:]]*[\"']?(\./|docker://)" \
+    | grep -vE "@[0-9a-f]{40}[\"']?([[:space:]]|$)" || true)
+if [ -z "$UNPINNED" ]; then
+    ok "All workflow actions pinned to a commit SHA"
+else
+    fail "Workflow actions not pinned to a commit SHA:"
+    echo "$UNPINNED" | sed 's/^/      /'
 fi
 
 # ====================================================================

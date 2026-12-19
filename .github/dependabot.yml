@@ -12,6 +12,10 @@ version: 2
 #   - Auto-merge for minor/patch bumps via the
 #     `auto-approve-dependabot.yml` workflow (when CI is
 #     green and the bump is semver-safe).
+#   - Cooldown: a version update is proposed only after the
+#     release is 3 (patch), 7 (minor) or 14 (major) days old,
+#     so auto-merge never takes a release from the same day.
+#     Security updates are not delayed.
 #
 # When this config changes, validate at:
 #   https://github.com/RobinR00T/elSereno/network/updates
@@ -32,6 +36,14 @@ updates:
       time: "06:00"
       timezone: "Europe/Madrid"
     open-pull-requests-limit: 10
+    # Wait before adopting a new release (version updates only; security
+    # updates are not delayed). A hijacked upstream release is usually
+    # caught and yanked within days. Checked by scripts/audit.sh section 3.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependencies"
       - "go"
@@ -73,6 +85,14 @@ updates:
       time: "06:00"
       timezone: "Europe/Madrid"
     open-pull-requests-limit: 10
+    # Wait before adopting a new release (version updates only; security
+    # updates are not delayed). A hijacked upstream release is usually
+    # caught and yanked within days. Checked by scripts/audit.sh section 3.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependencies"
       - "github-actions"
@@ -96,6 +116,14 @@ updates:
       time: "06:00"
       timezone: "Europe/Madrid"
     open-pull-requests-limit: 10
+    # Wait before adopting a new release (version updates only; security
+    # updates are not delayed). A hijacked upstream release is usually
+    # caught and yanked within days. Checked by scripts/audit.sh section 3.
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
     labels:
       - "dependencies"
       - "docker"

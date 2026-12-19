@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -195,12 +196,24 @@ func NewServer(opts Options) (*Server, error) {
 	return s, nil
 }
 
+// serverTLSConfig is the TLS policy of `serve --tls-cert/--tls-key`:
+// TLS 1.2 at least, and the Go default key exchanges, which put the
+// hybrid post-quantum X25519MLKEM768 first. CurvePreferences is left
+// unset on purpose: setting it replaces that default list, and a
+// list without X25519MLKEM768 silently drops post-quantum key
+// exchange. TestServerTLSNegotiatesPostQuantum guards it
+// (docs/security/CRYPTO-INVENTORY.md).
+func serverTLSConfig() *tls.Config {
+	return &tls.Config{MinVersion: tls.VersionTLS12}
+}
+
 // Run starts the server and blocks until ctx is cancelled or the
 // server errors.
 func (s *Server) Run(ctx context.Context) error {
 	errCh := make(chan error, 1)
 	go func() {
 		if s.opts.TLSCert != "" && s.opts.TLSKey != "" {
+			s.server.TLSConfig = serverTLSConfig()
 			errCh <- s.server.ListenAndServeTLS(s.opts.TLSCert, s.opts.TLSKey)
 			return
 		}

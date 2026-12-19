@@ -815,5 +815,12 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 **Implementación correcta**: `internal/repo/audit.go` `ListAuditCadence`; `test/integration/review_integration_test.go` `TestAuditCadenceOnPostgres` (mutante: volver a la concatenación lo hace fallar).
 **Ver**: 08-12-2026.
 
+## PITF-121: una acción o una herramienta de CI que sigue una rama o "latest"
+**Síntoma**: `securego/gosec@master`, `aquasecurity/trivy-action@master` y `trufflesecurity/trufflehog@main` en los workflows, el resto de acciones por etiqueta mayor (`@v7`) y herramientas instaladas con `go install ...@latest`; `renovate.json` auto-mergeaba parches con `requiredStatusChecks: null`. Visto el 19-12-2026 al aplicar el paquete de seguridad.
+**Causa**: una etiqueta o una rama se puede mover; lo que corre con el token del repo cambia sin que cambie una línea aquí. Sin espera, una release secuestrada entra el mismo día.
+**Regla**: toda acción por SHA completo con la versión en comentario; toda herramienta de CI con versión fija si publica etiquetas; `cooldown:` en cada ecosistema de Dependabot; ningún auto-merge sin checks requeridos.
+**Implementación correcta**: `scripts/audit.sh` sección 3 (falla con una acción sin SHA o un ecosistema sin cooldown); `.github/dependabot.yml`; `renovate.json`.
+**Ver**: 19-12-2026, `docs/security/THREAT-MODEL.md` T-SC-1 y T-SC-2.
+
 ## Template para nueva entrada
 Ver `.context/templates/pitfall.md`.

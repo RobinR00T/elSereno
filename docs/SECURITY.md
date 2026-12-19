@@ -225,8 +225,14 @@ Sin las tres flags, serve aborta con un mensaje explícito.
 
 ### TLS
 
-- TLS 1.2 o superior: el mínimo por defecto del servidor de
-  Go. `serve` no fija `MinVersion` (no es "solo 1.3").
+- TLS 1.2 o superior: `serve` fija `MinVersion` TLS 1.2
+  (`serverTLSConfig` en `internal/web/server.go`; no es "solo 1.3").
+- Intercambio de claves: los grupos por defecto de Go, con el
+  híbrido post-cuántico X25519MLKEM768 primero. `serve` no fija
+  `CurvePreferences` a propósito, porque una lista sin
+  X25519MLKEM768 lo quitaría; lo vigila
+  `internal/web/server_tls_test.go`
+  (ver `docs/security/CRYPTO-INVENTORY.md`).
 - Soporta keys RSA / ECDSA / Ed25519.
 - HTTP/2 sobre h2 (ALPN).
 - HSTS (`max-age=63072000; includeSubDomains`) en toda

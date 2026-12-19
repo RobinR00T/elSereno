@@ -115,7 +115,7 @@ chain. Detail in [RELEASING.md](RELEASING.md).
 > | Sólo instalar el binario en producción | [`INSTALL.md`](INSTALL.md) |
 > | Clonar el repo y desarrollar | [`docs/DEV-SETUP.md`](docs/DEV-SETUP.md) |
 > | Mandar findings a Splunk / Elastic / Loki / Prometheus | [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) |
-> | Entender el modelo de seguridad / threat model | [`docs/SECURITY.md`](docs/SECURITY.md) |
+> | Entender el modelo de seguridad / threat model | [`docs/SECURITY.md`](docs/SECURITY.md), [`docs/security/THREAT-MODEL.md`](docs/security/THREAT-MODEL.md) |
 > | Resolver una duda concreta | [`docs/FAQ.md`](docs/FAQ.md) |
 
 ### From source (dev workflow)
@@ -401,6 +401,7 @@ of these are set (ADR-026, PITF-032).
 - [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md), recetas SIEM/observability.
 - [`docs/OPERATIONS.md`](docs/OPERATIONS.md), runbooks operacionales (release, Dependabot, post-public-flip, troubleshooting CI, handoff).
 - [`docs/SECURITY.md`](docs/SECURITY.md), modelo de seguridad + hardening checklist.
+- [`docs/security/`](docs/security/THREAT-MODEL.md), threat model vivo, inventario criptográfico y métricas de seguridad.
 - [`INSTALL.md`](INSTALL.md), todos los métodos de instalación con verificación SBOM.
 - [`docs/manual/elsereno-manual.md`](docs/manual/elsereno-manual.md), manual narrativo histórico de casos de uso.
 - [`docs/manual/cheatsheet.txt`](docs/manual/cheatsheet.txt), cheatsheet de comandos.

@@ -1,13 +1,14 @@
 ---
 phase: any
 status: living
-last-updated: 2026-12-08
+last-updated: 2026-12-19
 ---
 
 # Context changelog
 
 One-liner per significant change to `.context/` or the codebase.
 
+- 2026-12-19: **Paquete de seguridad para defensores**: `docs/security/` (THREAT-MODEL con 19 amenazas, CRYPTO-INVENTORY, METRICS); `serve` fija TLS 1.2 y guarda X25519MLKEM768 con test; revisión de seguridad con IA en cada PR (consultiva, `pull_request`, sin clave se salta); 69 acciones fijadas por SHA y herramientas de CI por versión; `cooldown:` de Dependabot y espera de Renovate, ambos vigilados por `audit.sh` §3 (PITF-121); política de parches en SECURITY.md; gap abierto T-OFF-3 (SSH sin host key en `creds-check reuse`). INSTALL.md unchanged.
 - 2026-12-17: **Evidencia de explotabilidad en la revisión (ADR-043)**: `review.Rationale` (`basis` + `evidence`) en propuestas y decisiones, migración 00024 (CHECK medido exige evidencia, base solo en accepted), `review.Prioritise`/`Parked`/`Chains`, `GET /api/v1/reviews/exploitability`, `basis`/`evidence` en `propose_finding_status`, SARIF y selector en el panel. Solo registro y orden: nada explota. Rama `feat/exploitability-evidence`.
 - 2026-12-08: **Seis pendientes del MCP**: profinetcm sin finding en puerto mudo y low 38 si no es DCE/RPC; triage lee `auth_state` alto = sin auth (`quick_win` >= 90, `explain` usa `triage.BucketFindings`); dashboard sin handlers ni estilos inline bajo la CSP con nonce (PITF-119); FAQ de OIDC; `/api/v1/findings/export` (SARIF, Markdown) y `/api/v1/trend` con paneles; `ListAuditCadence` 500 en Postgres (PITF-120). INSTALL.md unchanged.
 - 2026-12-08: **Dependabot sin teatest**: `.github/dependabot.yml` ignora `github.com/charmbracelet/x/exp/teatest` (solo pseudo-versión; Dependabot lo resolvía a `v0.1.0` del monorepo y el job gomod fallaba cada semana desde el 30-11 con `dependency_file_not_resolvable`); se sube a mano con `go get ...@latest`; OPERATIONS §2 lo recoge. INSTALL.md unchanged.

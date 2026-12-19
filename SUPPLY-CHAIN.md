@@ -15,7 +15,7 @@ Controls that justify L3:
 |-------------|----------|
 | Build integrity, hermetic, reproducible | `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `GOFLAGS=-mod=readonly` in `.goreleaser.yml` |
 | Isolated build environment | GitHub-hosted `ubuntu-latest` runner (single-use VM) |
-| Provenance exists | `actions/attest-build-provenance@v2` attests every archive + `checksums.txt` with a SLSA v1.0 predicate (v1.2+) |
+| Provenance exists | `actions/attest-build-provenance` (pinned by SHA, v4.2.2) attests every archive + `checksums.txt` with a SLSA v1.0 predicate (v1.2+) |
 | Provenance is authenticated | GitHub OIDC identity signs the attestation via Sigstore; no long-lived key |
 | Provenance is service-generated | Attestation minted by the Attestations API action in the same job, not from a developer laptop |
 | Provenance is non-falsifiable | Sigstore transparency log (Rekor) backs every signature |
@@ -50,6 +50,22 @@ attestation download` instead of it being a release asset.
 
 Enforced by `.github/dependency-review-config.yml` + the
 supply-chain workflow's `dependency-review` job.
+
+### Pinning and adoption delay
+
+- Every GitHub Action in `.github/workflows/` is pinned to a full
+  commit SHA with its version in a trailing comment; Dependabot's
+  `github-actions` ecosystem bumps both. `scripts/audit.sh`
+  (section 3) fails on an unpinned `uses:`.
+- CI tools installed with `go install` carry a fixed version
+  (govulncheck, gosec, golangci-lint, goimports, go-licenses,
+  cyclonedx-gomod, slsa-verifier, gremlins). `benchstat` stays on
+  `@latest`: `golang.org/x/perf` publishes no tags.
+- Dependabot waits before proposing a version update (`cooldown:`
+  3/7/14 days for patch/minor/major) and Renovate waits 3 days
+  (`minimumReleaseAge`); security updates are not delayed. Patch,
+  vulnerability and verification timelines: `SECURITY.md`,
+  "Patch policy".
 
 ### License allow-list
 
