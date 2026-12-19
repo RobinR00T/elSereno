@@ -9,6 +9,12 @@ TransferComplete observer, `elsereno discover --auto <CIDR>`,
 STIX 2.1 export sink, audit cross-process flock, SIGHUP
 reload-style exit).
 
+> **Nota (18/12/2026):** este manual de casos de uso describe la v1.15.0. La
+> última release publicada es la **v2.64.0** (2026-11-08); lo que cambió desde
+> entonces está resumido en [`WHATSNEW.md`](../../WHATSNEW.md) y la referencia
+> de comandos al día es [`docs/MANUAL.md`](../MANUAL.md). La instalación de la
+> §1.1 ya usa la v2.64.0.
+
 ---
 
 ## Novedades v1.15.0
@@ -183,10 +189,10 @@ vault). Cada acción se auditéa en cadena hash.
 
 ## 1. Instalación + primer arranque
 
-### 1.1 Instalación desde release firmada (v1.15.0+)
+### 1.1 Instalación desde release firmada (v2.64.0)
 
 ```sh
-VERSION=1.15.0
+VERSION=2.64.0
 OS=darwin          # o linux
 ARCH=arm64         # o amd64
 BASE="https://github.com/RobinR00T/elSereno/releases/download/v${VERSION}"
@@ -208,12 +214,12 @@ tar xzf "elsereno_${VERSION}.tar.gz"
 #   elsereno, build por defecto (read-only, safe)
 #   elsereno-offensive, build -tags offensive (write/exploit/…)
 ./elsereno_${VERSION}_${OS}_${ARCH}/elsereno version
-./elsereno_${VERSION}_${OS}_${ARCH}/elsereno plugins list | wc -l   # 17
+./elsereno_${VERSION}_${OS}_${ARCH}/elsereno plugins list | wc -l   # 37
 ```
 
 ### 1.2 Verificar el tag GPG firmado
 
-El tag `v1.15.0` está firmado con la clave del maintainer
+El tag `v2.64.0` está firmado con la clave del maintainer
 (GPG key `ACE3B86BACACE7D6`: Daniel Solís Agea). Es el
 método de verificación canónico desde v1.8.0 (cosign keyless /
 SLSA requieren CI facturada y no aplican al free-tier flow).
@@ -228,7 +234,7 @@ gpg --keyserver keys.openpgp.org --recv-keys ACE3B86BACACE7D6
 # Clonar + verificar
 git clone https://github.com/RobinR00T/elSereno.git
 cd elSereno
-git tag -v v1.15.0
+git tag -v v2.64.0
 # → "Good signature from Daniel Solís Agea <daniel.solis@zynap.com>"
 ```
 

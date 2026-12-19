@@ -58,25 +58,13 @@ able to open every portal in the neighbourhood.
 
 ## Quick install (signed release)
 
-Latest release: **[v1.15.0](https://github.com/RobinR00T/elSereno/releases/tag/v1.15.0)**
-Loose-end closure cycle: CWMP TransferComplete observer +
-`elsereno discover --auto <CIDR>` + STIX 2.1 export sink +
-audit cross-process flock + SIGHUP reload-style exit. See
-[`.context/snapshots/v1.15.0-cwmp-discover-stix-flock-sighup.md`](.context/snapshots/v1.15.0-cwmp-discover-stix-flock-sighup.md)
-for the per-chunk breakdown.
-
-Previous release: [v1.14.0](https://github.com/RobinR00T/elSereno/releases/tag/v1.14.0)
-IPv6 cross-cutting (new `internal/netutil` package + target
-canonicalisation across CLI parse boundaries + scope/dedupe
-IPv6 contract pinned).
-
-Previous release: [v1.13.0](https://github.com/RobinR00T/elSereno/releases/tag/v1.13.0)
-BACnet completion + CWMP polish (closes all 9 BACnet
-mutating services with wire-level per-target-or-state
-allowlists).
+Latest release: **[v2.64.0](https://github.com/RobinR00T/elSereno/releases/tag/v2.64.0)**
+(2026-11-08): pacing profiles for `scan` and `discover`, new OT exposure
+probes and standards mappings. What changed in each version, in short:
+[`WHATSNEW.md`](WHATSNEW.md); every detail: [`CHANGELOG.md`](CHANGELOG.md).
 
 ```sh
-VERSION=1.15.0
+VERSION=2.64.0
 OS=darwin       # or linux
 ARCH=arm64      # or amd64
 BASE="https://github.com/RobinR00T/elSereno/releases/download/v${VERSION}"
@@ -103,7 +91,7 @@ curl -fL https://github.com/RobinR00T.gpg | gpg --import
 
 # Clone + verify
 git clone https://github.com/RobinR00T/elSereno.git && cd elSereno
-git tag -v v1.15.0
+git tag -v v2.64.0
 # → "Good signature from Daniel Solís Agea <daniel.solis@zynap.com>"
 ```
 
