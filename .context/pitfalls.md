@@ -824,3 +824,8 @@ Verificación: barrido NVD REST API por familia (keywordSearch + descripción), 
 
 ## Template para nueva entrada
 Ver `.context/templates/pitfall.md`.
+
+## PITF-122: un movimiento grande (uso de credencial, exploit, escritura) sin scope declarado
+**Síntoma**: `creds-check reuse --protocol ssh` mandaba la contraseña con `ssh.InsecureIgnoreHostKey()` y el ack `--insecure-tls` solo existía en la CLI; `exploit run`, `write modbus send`, `proxy listen` y `creds-check` corrían sin `--scope`. Visto el 19-12-2026.
+**Causa**: "sin scope todo pasa" es razonable para leer, no para actuar; y una protección que vive solo en la CLI no protege a quien llama a la librería.
+**Regla**: los movimientos grandes exigen `--scope` (64) y se comprueban en código antes de conectar; la librería rechaza por defecto un canal sin autenticar (`ErrHostKeyUnverified`) y audita el canal de cada intento. Tests: `TestScope_LargeMovesNeedScope`, `TestCheckSSHRefusesUnverifiedHostKey`.

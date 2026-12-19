@@ -84,9 +84,9 @@ with):
 
 ```
 elsereno-offensive proxy listen --plugin opcuahttps \
-  --listen 127.0.0.1:4843 --target plc.example:4843 \
+  --listen 127.0.0.1:4843 --target 10.0.0.5:4843 --scope ./scope.yaml \
   --service 673 --node-id "ns=2;i=42" \
-  --accept-writes --confirm-target plc.example:4843 \
+  --accept-writes --confirm-target 10.0.0.5:4843 \
   --confirm-token <token> \
   --vault-passphrase-file ./vault.pass
 ```

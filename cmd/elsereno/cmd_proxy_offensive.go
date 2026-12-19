@@ -137,7 +137,7 @@ func prepareProxyListenOpts(opts *proxyListenOpts) error {
 	opts.confirmTarget = canonicaliseTarget(opts.confirmTarget)
 	// Every connection goes to --target, so it is the one checked
 	// (PITF-095).
-	return scopedLiteral(opts.scopePath, opts.target, opts.plugin)
+	return scopedLargeMove(opts.scopePath, opts.target, opts.plugin, "proxy listen")
 }
 
 // registerProxyListenLegacyICSFlags adds the v1.35+ flags for

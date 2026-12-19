@@ -17,6 +17,15 @@ type Row struct {
 	Status    string
 	FirstSeen time.Time
 	LastSeen  time.Time
+	// Sources are the independent evidence sources behind the row
+	// (scan, rescan, review, measurement); Observations the scan
+	// findings recorded; SHA256 the hex observation hash of the newest
+	// finding; Gaps what was not checked. With no Sources and no Gaps
+	// the evidence sections are left out.
+	Sources      []string
+	Observations int
+	SHA256       string
+	Gaps         []string
 }
 
 // severities is the order rows and the summary use (the same order as
@@ -62,8 +71,59 @@ func Write(w io.Writer, title string, generated time.Time, rows []Row) error {
 			cell(r.Severity), r.Score, cell(r.Protocol), cell(endpoint(r.Address, r.Port)),
 			cell(r.Status), day(r.FirstSeen), day(r.LastSeen))
 	}
+	writeEvidence(&b, rows)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeEvidence adds the "Evidence coverage" and "Data gaps" sections:
+// per row, how many independent sources corroborate it and which hash
+// identifies the observation, then what nobody checked, counted.
+func writeEvidence(b *strings.Builder, rows []Row) {
+	has := false
+	for _, r := range rows {
+		if len(r.Sources) > 0 || len(r.Gaps) > 0 {
+			has = true
+			break
+		}
+	}
+	if !has {
+		return
+	}
+	corroborated := 0
+	for _, r := range rows {
+		if len(r.Sources) >= 2 {
+			corroborated++
+		}
+	}
+	_, _ = fmt.Fprintf(b, "\n## Evidence coverage\n\n%d of %d rows rest on two or more independent sources. "+
+		"Sources: scan (the finding), rescan (seen again by a later scan), review (a person decided), "+
+		"measurement (a person measured exploitability). The SHA-256 identifies the observation the plugin "+
+		"recorded, hashed with the target.\n\n", corroborated, len(rows))
+	b.WriteString("| Endpoint | Protocol | Sources | Count | Observations | Observation SHA-256 |\n|---|---|---|---:|---:|---|\n")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(b, "| %s | %s | %s | %d | %d | %s |\n",
+			cell(endpoint(r.Address, r.Port)), cell(r.Protocol), cell(strings.Join(r.Sources, ", ")),
+			len(r.Sources), r.Observations, cell(r.SHA256))
+	}
+	gaps := map[string]int{}
+	var order []string
+	for _, r := range rows {
+		for _, g := range r.Gaps {
+			if gaps[g] == 0 {
+				order = append(order, g)
+			}
+			gaps[g]++
+		}
+	}
+	b.WriteString("\n## Data gaps\n\n")
+	if len(order) == 0 {
+		b.WriteString("None recorded for these rows.\n")
+	}
+	for _, g := range order {
+		_, _ = fmt.Fprintf(b, "- %s: %d of %d rows\n", cell(g), gaps[g], len(rows))
+	}
+	b.WriteString("- Raw payloads are not kept with findings: the hash names the observation, not a stored copy of what was seen.\n")
 }
 
 func endpoint(addr string, port int) string {

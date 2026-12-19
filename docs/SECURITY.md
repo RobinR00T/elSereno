@@ -494,8 +494,8 @@ están **bloqueados duro** en el binario (evita 911, 112, etc.).
 dashboard, la API y los schedules), `discover`, `fingerprint probe`,
 `plaintext-check`, `tui --input`, `opcua probe-anon` y `probe-write`,
 `s7 probe`, `probe-protection` y `probe-identity` y, en el build
-offensive, `write modbus send`, `exploit run`, `proxy listen`, `harvest`
-y `creds-check http`, además de `dial` (solo `blocked_numbers`). No hay
+offensive, `write modbus send`, `exploit run`, `proxy listen`, `harvest`,
+`creds-check http` y `creds-check reuse`, además de `dial` (solo `blocked_numbers`). No hay
 carga automática: un `scope.yaml` en el directorio de trabajo no se lee.
 Un fichero que no parsea para el comando con 78.
 
@@ -515,7 +515,23 @@ Con scope cargado, antes de conectar:
    comprobado. `write modbus send`, `exploit run` y `proxy listen`
    exigen una IP con `--scope` (64 si no): su token de confirmación
    cubre el target tal como se escribe.
-5. Sin scope cargado, todo pasa (intencional para uso ad-hoc).
+5. Sin scope cargado, todo pasa (intencional para uso ad-hoc), salvo
+   los movimientos grandes del build offensive: `creds-check http`,
+   `creds-check reuse`, `exploit run`, `write modbus send` y
+   `proxy listen` se niegan a correr sin `--scope` (64) antes de leer
+   el vault, las credenciales o el token. Un uso de credencial, un
+   exploit o una escritura nunca va contra un target no declarado; la
+   confirmación humana (`--confirm-authorized`, o `--accept-writes` con
+   el token) sigue encima. `harvest` es una lectura y lo deja opcional.
+
+ElSereno no tiene motor de pivote autónomo: ningún comando elige por su
+cuenta un host, un segmento, una credencial o un exploit nuevo. Cada
+acción ofensiva la nombra el operador, va contra un solo target, se
+comprueba contra el scope en código (no en un prompt), no sigue
+redirecciones, resuelve un nombre una sola vez y fija la IP comprobada.
+Las herramientas de `mcp serve` son de solo lectura. Los tests
+`TestScope_LargeMovesNeedScope` y `TestScope_NetworkCommandsRefuseOutOfScope`
+comprueban que sin scope o fuera de él no se abre ninguna conexión.
 
 Un target descartado no se prueba ni produce finding. `scan`, `serve` y
 `tui --input` dicen por stderr cuántos descartó el scope, pero no hay

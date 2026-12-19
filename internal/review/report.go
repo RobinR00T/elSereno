@@ -26,6 +26,13 @@ type Exposure struct {
 	// Evidence is the newest exploitability measurement a person
 	// recorded for this target and protocol, whatever it decided.
 	Evidence *Evidence `json:"evidence,omitempty"`
+	// Observations is how many scan findings were recorded for this
+	// target and protocol, across runs.
+	Observations int `json:"observations"`
+	// FindingSHA256 is the hex SHA-256 observation hash of the newest
+	// finding (what the plugin saw, hashed with the target); "" when the
+	// stored hash is not 32 bytes.
+	FindingSHA256 string `json:"finding_sha256,omitempty"`
 }
 
 // TrendDay is one UTC day of the trend: target/protocol pairs seen for

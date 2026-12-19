@@ -223,7 +223,7 @@ elsereno-offensive write dnp3 proxy-dry-run \
 
 # Run the proxy with the SAME allowlist flags + the minted token.
 elsereno-offensive proxy listen --plugin dnp3 \
-  --listen 127.0.0.1:20000 --target 10.0.0.5:20000 \
+  --listen 127.0.0.1:20000 --target 10.0.0.5:20000 --scope ./scope.yaml \
   --dnp3-app-fc 0x05 --dnp3-control "index=5-8;code=0x03,0x04" \
   --dnp3-link "src=2;dest=1" \
   --accept-writes --confirm-target 10.0.0.5:20000 \

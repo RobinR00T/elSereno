@@ -20,19 +20,22 @@ const firstSeenSQL = `SELECT DISTINCT ON (target_id, protocol) target_id, protoc
 // Exposures implements Store.
 func (s PGStore) Exposures(ctx context.Context, onlyOpen bool, limit int) ([]Exposure, error) {
 	q := `WITH l AS (
-    SELECT DISTINCT ON (target_id, protocol) id, target_id, protocol, severity, score, created_at, factors
+    SELECT DISTINCT ON (target_id, protocol) id, target_id, protocol, severity, score, created_at, factors, finding_hash
     FROM findings ORDER BY target_id, protocol, created_at DESC, id DESC),
+n AS (SELECT target_id, protocol, count(*) AS observations FROM findings GROUP BY target_id, protocol),
 fs AS (` + firstSeenSQL + `),
 x AS (
     SELECT l.id, l.protocol, l.severity, l.score, host(t.address) AS address, t.port, l.created_at,
            fs.created_at AS first_seen, l.factors, ` + effectiveSQL + ` AS status,
-           dec.status AS decided_status, dec.basis, dec.created_at AS decided_at, ev.evidence
+           dec.status AS decided_status, dec.basis, dec.created_at AS decided_at, ev.evidence,
+           n.observations, l.finding_hash
     FROM l JOIN targets t ON t.id = l.target_id
     JOIN fs ON fs.target_id = l.target_id AND fs.protocol = l.protocol
+    JOIN n ON n.target_id = l.target_id AND n.protocol = l.protocol
     LEFT JOIN LATERAL (` + lastDecisionSQL + ` ORDER BY d.id DESC LIMIT 1) dec ON true
     LEFT JOIN LATERAL (` + lastDecisionSQL + ` AND d.evidence IS NOT NULL ORDER BY d.id DESC LIMIT 1) ev ON true)
 SELECT id, protocol, severity, score, address, port, created_at, first_seen, factors, status,
-       decided_status, basis, decided_at, evidence
+       decided_status, basis, decided_at, evidence, observations, finding_hash
 FROM x WHERE NOT $1 OR status = 'open'
 ORDER BY score DESC, id
 LIMIT $2`
@@ -62,11 +65,12 @@ const lastDecisionSQL = `SELECT d.status, d.basis, d.created_at, d.evidence
 // scanExposure reads one row of the Exposures query.
 func scanExposure(scan func(...any) error) (Exposure, error) {
 	var e Exposure
-	var factors, evidence []byte
+	var factors, evidence, hash []byte
 	var status string
 	var decided, basis *string
 	if err := scan(&e.FindingID, &e.Protocol, &e.Severity, &e.Score, &e.Address, &e.Port,
-		&e.CreatedAt, &e.FirstSeen, &factors, &status, &decided, &basis, &e.DecidedAt, &evidence); err != nil {
+		&e.CreatedAt, &e.FirstSeen, &factors, &status, &decided, &basis, &e.DecidedAt, &evidence,
+		&e.Observations, &hash); err != nil {
 		return Exposure{}, fmt.Errorf("review: scan exposure: %w", err)
 	}
 	if len(factors) > 0 {
@@ -75,6 +79,7 @@ func scanExposure(scan func(...any) error) (Exposure, error) {
 		}
 	}
 	e.Status = Status(status)
+	e.FindingSHA256 = hashHex(hash)
 	// A "fixed" that reverted to open explains nothing about now.
 	if decided != nil && basis != nil && *decided == status {
 		e.Basis = Basis(*basis)

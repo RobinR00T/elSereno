@@ -242,6 +242,14 @@ The default-build subcommand list is below. Run
 **why**
 :   Explain the scoring posture for a target.
 
+**zones rate** **--zones** *file* [**--from-file** *ndjson*] [**--json**]
+:   Group NDJSON findings by OT zone (CIDRs in the zones file, longest
+    prefix wins) and rank them per zone by likelihood (1-5, from the
+    score in bands of 20) x consequence (1-5, from the file) against the
+    zone's tolerable risk, with a fix line per finding. Findings in no
+    zone are rated with consequence 5. A triage aid, not a risk
+    assessment.
+
 **diff**, **init**, **repl**, **token**
 :   Planned: each exits 75 with a notice on stderr.
 
@@ -254,9 +262,24 @@ The `-tags offensive` build adds:
     number) and **batch** (wardialing batch with
     `--numbers-file`).
 
+**creds-check**
+:   **http** tries published default credentials; **reuse** tries the
+    operator's own credentials (0600 file, Vault KV v2 or a JSON
+    endpoint) over HTTP Basic or SSH. **reuse** needs an authenticated
+    channel: **--tls-pin** (http-basic), **--ssh-host-key**
+    *SHA256:base64* (ssh, as printed by ssh-keygen -lf; another key ends
+    the handshake before the password leaves), or the **--insecure-tls**
+    acknowledgement, recorded on every audited attempt.
+
 **exploit**
 :   CVE exploit catalogue. **exploit list** + **exploit dry-run**
     + **exploit run**.
+
+Scope is mandatory for the large moves: **creds-check http**,
+**creds-check reuse**, **exploit run**, **write modbus send** and
+**proxy listen** exit 64 without **--scope** and 77 for a target
+outside it, before any connection. No command picks a new host,
+credential or exploit on its own.
 
 **harvest**
 :   Credential harvest probes (telnet / ftp / http-basic / snmp).

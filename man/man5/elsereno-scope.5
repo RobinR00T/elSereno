@@ -17,8 +17,9 @@ Every command that connects to a target takes it: \f[B]scan\f[R],
 \f[B]s7 probe\f[R], \f[B]probe\-protection\f[R] and
 \f[B]probe\-identity\f[R], and in the offensive build \f[B]write modbus
 send\f[R], \f[B]exploit run\f[R], \f[B]proxy listen\f[R],
-\f[B]harvest\f[R] and \f[B]creds\-check http\f[R], plus \f[B]dial\f[R]
-(which applies only \f[B]dial.blocked_numbers\f[R]).
+\f[B]harvest\f[R], \f[B]creds\-check http\f[R] and \f[B]creds\-check
+reuse\f[R], plus \f[B]dial\f[R] (which applies only
+\f[B]dial.blocked_numbers\f[R]).
 \f[B]lint \-\-scope\f[R] only validates it.
 Until 2026\-10\-17 only \f[B]scan\f[R], \f[B]serve\f[R] and
 \f[B]dial\f[R] took it.
@@ -134,6 +135,14 @@ the Host header.
 listen\f[R] need \f[B]\-\-target\f[R] as an IP:port with
 \f[B]\-\-scope\f[R] (exit 64 otherwise): their confirm token covers the
 target as typed.
+.PP
+In the offensive build the large moves (\f[B]creds\-check http\f[R],
+\f[B]creds\-check reuse\f[R], \f[B]exploit run\f[R], \f[B]write modbus
+send\f[R] and \f[B]proxy listen\f[R]) refuse to run without
+\f[B]\-\-scope\f[R] (exit 64): a credential use, an exploit or a write
+never runs against an undeclared target, and the human confirmations
+stay on top of the scope check.
+\f[B]harvest\f[R] is a read and keeps scope optional.
 .PP
 A dropped target is not probed and leaves no trace: there is no
 per\-target message and no audit event.

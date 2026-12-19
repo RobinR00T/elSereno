@@ -270,21 +270,23 @@ tienes en tu almacén (un fichero 0600, un secreto de HashiCorp Vault KV v2
 o un endpoint JSON) contra un objetivo OT por HTTP Basic o SSH. **No es un
 diccionario ni fuerza bruta**: solo usa las credenciales que le das, solo
 verifica autenticación (un login SSH correcto se cierra sin abrir sesión
-ni ejecutar nada, y cada sondeo HTTP es un GET), exige
+ni ejecutar nada, y cada sondeo HTTP es un GET), exige `--scope`,
 `--confirm-authorized` y `--vault-passphrase-file`, y escribe cada intento
 en el log de auditoría. La contraseña nunca se imprime ni se audita: solo
 su origen y una huella con sal por ejecución. El almacén de credenciales
 se contacta con verificación TLS activada. Enviar tus credenciales al
 dispositivo exige un canal autenticado: en http-basic, `--tls-pin <sha256>`
 fija el certificado del dispositivo (vale con autofirmados y bloquea un
-MITM); `--insecure-tls` acepta de forma explícita un canal sin verificar
-(obligatorio en ssh, cuya host key no se verifica). Sin una de las dos, el
-comando se niega a correr, para no filtrar a un atacante en ruta las mismas
+MITM); en ssh, `--ssh-host-key SHA256:<base64>` fija la host key (la
+huella que imprime `ssh-keygen -lf`) y una clave distinta corta el
+handshake antes de enviar la contraseña; `--insecure-tls` acepta de forma
+explícita un canal sin verificar y queda auditado en cada intento. Sin
+una de ellas, el comando se niega a correr, para no filtrar a un atacante en ruta las mismas
 credenciales que está probando.
 
 ```bash
-elsereno creds-check reuse --protocol ssh --target plc.internal:22 \
-  --creds-file ./ad-service-accounts.600 --insecure-tls \
+elsereno creds-check reuse --protocol ssh --target plc.internal:22 --scope ./scope.yaml \
+  --ssh-host-key SHA256:<43 base64> --creds-file ./ad-service-accounts.600 \
   --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
 ```
 

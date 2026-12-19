@@ -94,16 +94,16 @@ allowlisted.
 ```sh
 # 1) Mint the session confirm-token (ADR-039 triple-confirm):
 elsereno-offensive write gesrtp proxy-dry-run \
-  --target plc.internal:18245 \
+  --target 10.0.0.5:18245 \
   --gesrtp-service 0x07 \          # WRITE_SYS_MEM
   --gesrtp-service 0x23 \          # SET_PLC_RUN
   --vault-passphrase-file ~/.elsereno/dev.pp
 
 # 2) Run the gated proxy (TCP/18245) with the triple-confirm fence:
 elsereno-offensive proxy listen --plugin gesrtp \
-  --listen 127.0.0.1:18245 --target plc.internal:18245 \
+  --listen 127.0.0.1:18245 --target 10.0.0.5:18245 --scope ./scope.yaml \
   --gesrtp-service 0x07 --gesrtp-service 0x23 \
-  --accept-writes --confirm-target plc.internal:18245 \
+  --accept-writes --confirm-target 10.0.0.5:18245 \
   --confirm-token <token-from-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```

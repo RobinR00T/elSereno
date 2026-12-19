@@ -68,16 +68,16 @@ Type is allowlisted.
 ```sh
 # 1) Mint the session confirm-token (ADR-039 triple-confirm):
 elsereno-offensive write redlion proxy-dry-run \
-  --target hmi.internal:789 \
+  --target 10.0.0.8:789 \
   --redlion-type 0x1500 \          # config/firmware chunk upload
   --redlion-type 0x1300 \          # value write
   --vault-passphrase-file ~/.elsereno/dev.pp
 
 # 2) Run the gated proxy (TCP/789) with the triple-confirm fence:
 elsereno-offensive proxy listen --plugin redlion \
-  --listen 127.0.0.1:789 --target hmi.internal:789 \
+  --listen 127.0.0.1:789 --target 10.0.0.8:789 --scope ./scope.yaml \
   --redlion-type 0x1500 --redlion-type 0x1300 \
-  --accept-writes --confirm-target hmi.internal:789 \
+  --accept-writes --confirm-target 10.0.0.8:789 \
   --confirm-token <token-from-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```

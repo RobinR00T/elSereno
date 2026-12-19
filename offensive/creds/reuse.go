@@ -22,6 +22,7 @@ import (
 	"context"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -51,6 +52,11 @@ type ReuseResult struct {
 	Fingerprint string `json:"fingerprint"`
 	Accepted    bool   `json:"accepted"`
 	Detail      string `json:"detail,omitempty"`
+	// Channel says how the peer was authenticated before the credential
+	// left: "ssh-host-key-pinned SHA256:...", "ssh-host-key-unverified
+	// (acknowledged)", "tls-pin", "tls-unverified (acknowledged)" or
+	// "plain-http". It is written to the audit row of every attempt.
+	Channel string `json:"channel,omitempty"`
 }
 
 // ReuseReport is the outcome against one target.
@@ -75,6 +81,18 @@ type ReuseChecker struct {
 	SSHTimeout time.Duration
 	// Audit, when set, is called once per credential tried.
 	Audit Auditor
+	// SSHHostKey pins the device's SSH host key, as printed by
+	// `ssh-keygen -lf` ("SHA256:<base64>"). A handshake with any other
+	// key is refused before the password is sent.
+	SSHHostKey string
+	// AllowUnverifiedHostKey sends the password without checking the
+	// host key. It is an explicit operator acknowledgement
+	// (--insecure-tls) and is recorded on every attempt; without it and
+	// without SSHHostKey, CheckSSH refuses to dial (ErrHostKeyUnverified).
+	AllowUnverifiedHostKey bool
+	// HTTPChannel describes the HTTP link for the audit row (set by the
+	// caller, which owns the TLS configuration).
+	HTTPChannel string
 
 	salt []byte
 }
@@ -118,6 +136,7 @@ func (c *ReuseChecker) CheckHTTPBasic(ctx context.Context, url string, creds []C
 		res := ReuseResult{
 			User: cr.User, Source: cr.Source, Fingerprint: c.fingerprint(cr.Pass),
 			Accepted: !statusRejected(status), Detail: fmt.Sprintf("status %d", status),
+			Channel: c.HTTPChannel,
 		}
 		c.record(ctx, &rep, res)
 	}
@@ -130,14 +149,18 @@ func (c *ReuseChecker) CheckHTTPBasic(ctx context.Context, url string, creds []C
 // "not accepted"; any other dial/handshake error aborts the target.
 func (c *ReuseChecker) CheckSSH(ctx context.Context, addr string, creds []Credential) (ReuseReport, error) {
 	rep := ReuseReport{Target: addr, Protocol: ProtoSSH}
+	hostKey, channel, err := c.hostKeyPolicy()
+	if err != nil {
+		return rep, err // refused before any dial: no password leaves
+	}
 	for _, cr := range creds {
-		accepted, detail, err := c.sshAttempt(ctx, addr, cr)
+		accepted, detail, err := c.sshAttempt(ctx, addr, cr, hostKey)
 		if err != nil {
 			return rep, err
 		}
 		res := ReuseResult{
 			User: cr.User, Source: cr.Source, Fingerprint: c.fingerprint(cr.Pass),
-			Accepted: accepted, Detail: detail,
+			Accepted: accepted, Detail: detail, Channel: channel,
 		}
 		c.record(ctx, &rep, res)
 	}
@@ -147,7 +170,7 @@ func (c *ReuseChecker) CheckSSH(ctx context.Context, addr string, creds []Creden
 // sshAttempt performs one password handshake. It returns (accepted,
 // detail, err): err is only for conditions that are not an auth verdict
 // (connection refused, timeout, no common algorithm).
-func (c *ReuseChecker) sshAttempt(ctx context.Context, addr string, cr Credential) (bool, string, error) {
+func (c *ReuseChecker) sshAttempt(ctx context.Context, addr string, cr Credential, hostKey ssh.HostKeyCallback) (bool, string, error) {
 	d := net.Dialer{Timeout: c.SSHTimeout}
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -158,7 +181,7 @@ func (c *ReuseChecker) sshAttempt(ctx context.Context, addr string, cr Credentia
 	cfg := &ssh.ClientConfig{
 		User:            cr.User,
 		Auth:            []ssh.AuthMethod{ssh.Password(cr.Pass)},
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(), // #nosec G106 -- auditing reuse, not trusting the host; no data is sent
+		HostKeyCallback: hostKey,
 		Timeout:         c.SSHTimeout,
 	}
 	sc, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
@@ -174,6 +197,52 @@ func (c *ReuseChecker) sshAttempt(ctx context.Context, addr string, cr Credentia
 	go drainChannels(chans)
 	_ = sc.Close()
 	return true, "authenticated (closed without a session)", nil
+}
+
+// ErrHostKeyUnverified refuses an SSH reuse check with neither a pinned
+// host key nor the operator's acknowledgement: the password under test
+// would go to whoever answers on the path.
+var ErrHostKeyUnverified = errors.New("creds: ssh host key is not verified: pin it (--ssh-host-key SHA256:...) or acknowledge with --insecure-tls")
+
+// ErrHostKeyMismatch is a handshake whose host key is not the pinned one.
+var ErrHostKeyMismatch = errors.New("creds: ssh host key does not match the pin")
+
+// hostKeyPolicy returns the host-key callback for CheckSSH and the
+// channel label recorded with each attempt.
+func (c *ReuseChecker) hostKeyPolicy() (ssh.HostKeyCallback, string, error) {
+	if c.SSHHostKey != "" {
+		want, err := NormaliseSSHHostKey(c.SSHHostKey)
+		if err != nil {
+			return nil, "", err
+		}
+		return func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			if got := ssh.FingerprintSHA256(key); got != want {
+				return fmt.Errorf("%w: got %s, want %s", ErrHostKeyMismatch, got, want)
+			}
+			return nil
+		}, "ssh-host-key-pinned " + want, nil
+	}
+	if c.AllowUnverifiedHostKey {
+		// #nosec G106 -- explicit operator acknowledgement (--insecure-tls), recorded in the channel of every audited attempt
+		return ssh.InsecureIgnoreHostKey(), "ssh-host-key-unverified (acknowledged)", nil
+	}
+	return nil, "", ErrHostKeyUnverified
+}
+
+// NormaliseSSHHostKey validates an OpenSSH SHA-256 host-key fingerprint
+// ("SHA256:" + unpadded base64 of 32 bytes, as `ssh-keygen -lf` prints
+// it) and returns it in canonical form.
+func NormaliseSSHHostKey(fp string) (string, error) {
+	fp = strings.TrimSpace(fp)
+	b64, ok := strings.CutPrefix(fp, "SHA256:")
+	if !ok {
+		return "", fmt.Errorf("creds: ssh host key %q: want SHA256:<base64> as printed by ssh-keygen -lf", fp)
+	}
+	raw, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(b64, "="))
+	if err != nil || len(raw) != sha256.Size {
+		return "", fmt.Errorf("creds: ssh host key %q: not a SHA-256 fingerprint", fp)
+	}
+	return "SHA256:" + base64.RawStdEncoding.EncodeToString(raw), nil
 }
 
 func drainChannels(chans <-chan ssh.NewChannel) {

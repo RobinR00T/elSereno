@@ -30,7 +30,7 @@ go build -o "$lab/bin/elsereno" ./cmd/elsereno
 for s in modbus opcua slmp; do go build -o "$lab/bin/sim-$s" "./simulators/$s"; done
 export HOME="$lab/home"
 export PATH="$lab/bin:$PATH"
-cp examples/targets.txt examples/scope.yaml examples/elsereno.yaml "$lab/"
+cp examples/targets.txt examples/scope.yaml examples/elsereno.yaml examples/zones.yaml "$lab/"
 cd "$lab"
 
 # Simulators. Modbus listens on 1502: an unprivileged process cannot bind
@@ -107,6 +107,10 @@ if recipe scan-pacing "Scan at a gentle pace"; then
 	start=$(date +%s)
 	elsereno scan --input list:targets.txt --scope scope.yaml --no-progress --profile safe --plugin banner,slmp --output /dev/null 2>&1
 	printf '(took %ss)\n' "$(($(date +%s) - start))"
+fi
+
+if recipe scan-zones "Risk by OT zone"; then
+	run elsereno zones rate --zones zones.yaml --from-file findings.ndjson
 fi
 
 if recipe triage "Triage, explain and why"; then

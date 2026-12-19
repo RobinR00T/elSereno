@@ -40,6 +40,14 @@ func TestExportFindings(t *testing.T) {
 		log.Runs[0].Results[0].RuleID != "elsereno/vnc" || log.Runs[0].Results[0].Properties["review_status"] != "open" {
 		t.Fatalf("sarif body: %s", rec.Body)
 	}
+	// One scan, no decision, no measurement: one source and its gaps.
+	props := log.Runs[0].Results[0].Properties
+	if props["evidence_source_count"] != float64(1) || props["observations"] != float64(1) {
+		t.Fatalf("sarif evidence props: %v", props)
+	}
+	if gaps, _ := props["data_gaps"].([]any); len(gaps) < 3 {
+		t.Fatalf("sarif data_gaps: %v", props["data_gaps"])
+	}
 
 	// Fixed by a person: gone from the default (open) export, present with status=all.
 	if _, err := review.Decide(context.Background(), s, reviewFinding, review.StatusFixed, "", "ana", nil); err != nil {
@@ -53,6 +61,14 @@ func TestExportFindings(t *testing.T) {
 	rec = do(t, h, http.MethodGet, "/api/v1/findings/export?format=markdown&status=all", "", "")
 	if !strings.Contains(rec.Body.String(), "| high | 75 | vnc | 192.0.2.10:5900 | fixed |") {
 		t.Fatalf("markdown all: %s", rec.Body)
+	}
+	// The decision is a second, independent source; measuring is still a gap.
+	for _, want := range []string{"## Evidence coverage", "1 of 1 rows rest on two or more independent sources",
+		"| 192.0.2.10:5900 | vnc | scan, review | 2 | 1 |", "## Data gaps",
+		"- exploitability not measured: 1 of 1 rows", "- single observation: 1 of 1 rows"} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("markdown all: missing %q in\n%s", want, rec.Body)
+		}
 	}
 
 	for _, bad := range []string{"format=pdf", "format=sarif&status=closed"} {

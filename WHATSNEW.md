@@ -6,6 +6,11 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
 ## Unreleased (on `main`, not yet tagged)
 
 **New**
+- **`elsereno zones rate`:** group findings by OT zone and rank, per zone,
+  what to fix first by likelihood x consequence against a tolerable risk.
+- **Evidence coverage in exports:** each Markdown or SARIF row says how many
+  independent sources back it, and the report lists what nobody checked.
+- **SSH host-key pinning** for `creds-check reuse`: `--ssh-host-key`.
 - **Exploitability evidence instead of assumed difficulty.** A review decision
   carries a basis (`difficulty_assumed`, `difficulty_measured`, `other`) and,
   optionally, a measurement. `GET /api/v1/reviews/exploitability` lists open
@@ -34,6 +39,8 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
 **What you need to do**
 - Run the database migrations (00023 and 00024 are new) before starting
   `serve`.
+- Offensive build: pass `--scope` to `creds-check`, `exploit run`,
+  `write modbus send` and `proxy listen`; they now refuse to run without it.
 
 ## 2.64.0 (2026-11-08)
 

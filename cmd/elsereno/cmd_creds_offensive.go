@@ -64,6 +64,9 @@ Example:
 				return fail(core.ExitUsage, fmt.Errorf(
 					"--confirm-authorized is required: run this only against systems you are authorized to test"))
 			}
+			if err := requireScope(scopePath, "creds-check http"); err != nil {
+				return err
+			}
 			gate, err := loadScopeGate(scopePath)
 			if err != nil {
 				return err

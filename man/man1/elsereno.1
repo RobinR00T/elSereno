@@ -260,6 +260,14 @@ It never sends a credential.
 \f[B]why\f[R]
 Explain the scoring posture for a target.
 .TP
+\f[B]zones rate\f[R] \f[B]\-\-zones\f[R] \f[I]file\f[R] [\f[B]\-\-from\-file\f[R] \f[I]ndjson\f[R]] [\f[B]\-\-json\f[R]]
+Group NDJSON findings by OT zone (CIDRs in the zones file, longest
+prefix wins) and rank them per zone by likelihood (1\-5, from the score
+in bands of 20) x consequence (1\-5, from the file) against the
+zone\(aqs tolerable risk, with a fix line per finding.
+Findings in no zone are rated with consequence 5.
+A triage aid, not a risk assessment.
+.TP
 \f[B]diff\f[R], \f[B]init\f[R], \f[B]repl\f[R], \f[B]token\f[R]
 Planned: each exits 75 with a notice on stderr.
 .SH OFFENSIVE\-ONLY COMMANDS
@@ -270,6 +278,16 @@ Dial guard (ADR\-041).
 Subcommands: \f[B]validate\f[R] (single number) and \f[B]batch\f[R]
 (wardialing batch with \f[CR]\-\-numbers\-file\f[R]).
 .TP
+\f[B]creds\-check\f[R]
+\f[B]http\f[R] tries published default credentials; \f[B]reuse\f[R]
+tries the operator\(aqs own credentials (0600 file, Vault KV v2 or a
+JSON endpoint) over HTTP Basic or SSH.
+\f[B]reuse\f[R] needs an authenticated channel: \f[B]\-\-tls\-pin\f[R]
+(http\-basic), \f[B]\-\-ssh\-host\-key\f[R] \f[I]SHA256:base64\f[R]
+(ssh, as printed by ssh\-keygen \-lf; another key ends the handshake
+before the password leaves), or the \f[B]\-\-insecure\-tls\f[R]
+acknowledgement, recorded on every audited attempt.
+.TP
 \f[B]exploit\f[R]
 CVE exploit catalogue.
 \f[B]exploit list\f[R] + \f[B]exploit dry\-run\f[R]
@@ -277,6 +295,12 @@ CVE exploit catalogue.
 .IP \(bu 2
 \f[B]exploit run\f[R].
 .RE
+.PP
+Scope is mandatory for the large moves: \f[B]creds\-check http\f[R],
+\f[B]creds\-check reuse\f[R], \f[B]exploit run\f[R], \f[B]write modbus
+send\f[R] and \f[B]proxy listen\f[R] exit 64 without \f[B]\-\-scope\f[R]
+and 77 for a target outside it, before any connection.
+No command picks a new host, credential or exploit on its own.
 .TP
 \f[B]harvest\f[R]
 Credential harvest probes (telnet / ftp / http\-basic / snmp).

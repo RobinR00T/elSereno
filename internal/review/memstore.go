@@ -19,6 +19,8 @@ type FindingInfo struct {
 	Port      int
 	CreatedAt time.Time
 	Factors   map[string]int
+	// Hash is the finding's SHA-256 observation hash (findings.finding_hash).
+	Hash []byte
 }
 
 // MemStore is an in-memory Store with the same rules as PGStore,
@@ -113,7 +115,13 @@ func (m *MemStore) lastDecision(l FindingInfo, withEvidence bool) *Event {
 func (m *MemStore) exposure(l FindingInfo, firstSeen time.Time) Exposure {
 	x := Exposure{FindingID: l.ID, Protocol: l.Protocol, Severity: l.Severity,
 		Score: l.Score, Address: l.Address, Port: l.Port, CreatedAt: l.CreatedAt,
-		FirstSeen: firstSeen, Factors: l.Factors, Status: StatusOpen}
+		FirstSeen: firstSeen, Factors: l.Factors, Status: StatusOpen,
+		FindingSHA256: hashHex(l.Hash)}
+	for _, f := range m.findings {
+		if f.TargetID == l.TargetID && f.Protocol == l.Protocol {
+			x.Observations++
+		}
+	}
 	if d := m.lastDecision(l, false); d != nil {
 		at := d.CreatedAt
 		x.Status, x.DecidedAt = Effective(*d, l.CreatedAt), &at

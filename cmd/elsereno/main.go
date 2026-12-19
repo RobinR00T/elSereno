@@ -250,6 +250,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(newExplainCmd())
 	root.AddCommand(newWhyCmd())
 	root.AddCommand(newTriageCmd())
+	root.AddCommand(newZonesCmd())
 	root.AddCommand(newMCPCmd())
 	root.AddCommand(newLintCmd())
 	root.AddCommand(newFmtCmd())

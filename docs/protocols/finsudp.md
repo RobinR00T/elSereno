@@ -76,7 +76,7 @@ allowlisted its exact `(MRC, SRC)`.
 ```sh
 # 1) Mint the session confirm-token (ADR-039 triple-confirm):
 elsereno-offensive write finsudp proxy-dry-run \
-  --target plc.internal:9600 \
+  --target 10.0.0.5:9600 \
   --fins-command 0x01:0x02 \       # Memory Area Write
   --fins-command 0x04:0x01 \       # RUN
   --fins-area 0x82 \               # optional: narrow the write to DM (0x82), CIO (0xB0), ...
@@ -84,9 +84,9 @@ elsereno-offensive write finsudp proxy-dry-run \
 
 # 2) Run the gated proxy (UDP/9600) with the triple-confirm fence:
 elsereno-offensive proxy listen --plugin finsudp \
-  --listen 127.0.0.1:9600 --target plc.internal:9600 \
+  --listen 127.0.0.1:9600 --target 10.0.0.5:9600 --scope ./scope.yaml \
   --fins-command 0x01:0x02 --fins-command 0x04:0x01 --fins-area 0x82 \
-  --accept-writes --confirm-target plc.internal:9600 \
+  --accept-writes --confirm-target 10.0.0.5:9600 \
   --confirm-token <token-from-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```

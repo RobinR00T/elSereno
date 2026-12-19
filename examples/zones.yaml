@@ -1,0 +1,20 @@
+# Lab zones for `elsereno zones rate`: the loopback lab as one control
+# cell. Consequence (1-5) is how bad a compromise of the zone would be;
+# sl_target (0-4) is the security level the zone aims for (printed
+# only); tolerable (1-25) is the highest likelihood x consequence the
+# zone accepts. Real plants list one zone per cell, DMZ or safety
+# system, and the conduits that join them.
+version: 1
+tolerable: 8
+zones:
+  - name: lab-cell
+    cidrs: [127.0.0.1/32]
+    consequence: 4
+    sl_target: 2
+    tolerable: 6
+  - name: lab-dmz
+    cidrs: [127.0.0.2/32]
+    consequence: 2
+    sl_target: 1
+conduits:
+  - {name: dmz-to-cell, from: lab-dmz, to: lab-cell}

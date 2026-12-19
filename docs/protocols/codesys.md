@@ -111,7 +111,7 @@ admitted only when its `(service, cmd)` pair is allowlisted.
 ```sh
 # 1) Mint the session confirm-token (ADR-039 triple-confirm):
 elsereno-offensive write codesys proxy-dry-run \
-  --target plc.internal:1217 \
+  --target 10.0.0.5:1217 \
   --codesys-command 0x02:0x10 \    # CmpApp/Start
   --codesys-command 0x02:0x11 \    # CmpApp/Stop
   --codesys-command 0x09:0x06 \    # CmpIecVarAccess/WriteVars
@@ -119,10 +119,10 @@ elsereno-offensive write codesys proxy-dry-run \
 
 # 2) Run the gated proxy (TCP/1217) with the triple-confirm fence:
 elsereno-offensive proxy listen --plugin codesys \
-  --listen 127.0.0.1:1217 --target plc.internal:1217 \
+  --listen 127.0.0.1:1217 --target 10.0.0.5:1217 --scope ./scope.yaml \
   --codesys-command 0x02:0x10 --codesys-command 0x02:0x11 \
   --codesys-command 0x09:0x06 \
-  --accept-writes --confirm-target plc.internal:1217 \
+  --accept-writes --confirm-target 10.0.0.5:1217 \
   --confirm-token <token-from-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```

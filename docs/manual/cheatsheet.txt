@@ -144,7 +144,7 @@ elsereno vnc probe --target hmi:5900 --json
 elsereno fingerprint probe --plugin s7-exposure    --target plc:102  --json
 elsereno fingerprint probe --plugin opcua-exposure --target plc:4840 --json
 # Default credentials (offensive build; AUTHORIZED USE ONLY):
-elsereno-offensive creds-check http --target https://hmi.internal --confirm-authorized
+elsereno-offensive creds-check http --target https://hmi.internal --scope ./scope.yaml --confirm-authorized
 # Full guide: docs/exposure-auditing.md
 
 
@@ -162,6 +162,7 @@ elsereno standards --standard cie --protocol tristation
 elsereno explain                 # ADR-006 factors
 elsereno scoring show            # weights + thresholds
 elsereno triage --from-file findings.ndjson   # quick-wins / strategic / utility / routine
+elsereno zones rate --zones zones.yaml --from-file findings.ndjson   # risk by OT zone
                                   # (utility = banner-info / inventory data,
                                   #  v1.13+; antes en routine)
 
@@ -232,7 +233,7 @@ Siempre requiere:
 #                     + REGISTER AOR allowlist (v1.10+)
 #                     + From-header domain (v1.12+, identity-spoof)
 elsereno-offensive write sip dry-run \
-  --target pbx:5060 \
+  --target 10.0.0.20:5060 \
   --method INVITE --method REGISTER \
   --to-prefix "+34" --to-prefix "+44" \
   --aor "sip:alice@pbx.internal" \
@@ -371,19 +372,19 @@ elsereno-offensive write modbus proxy-dry-run \
 
 # Usando el YAML generado arriba
 elsereno-offensive proxy listen \
-  --allow-file /etc/elsereno/sip-gate.yaml \
+  --allow-file /etc/elsereno/sip-gate.yaml --scope ./scope.yaml \
   --listen 127.0.0.1:5060 \
   --accept-writes \
-  --confirm-target pbx:5060 \
+  --confirm-target 10.0.0.20:5060 \
   --confirm-token <hex-de-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 
 # O flags directos (sin YAML):
 elsereno-offensive proxy listen \
-  --plugin sip --target pbx:5060 \
+  --plugin sip --target 10.0.0.20:5060 --scope ./scope.yaml \
   --method INVITE --method REGISTER \
   --listen 127.0.0.1:5060 \
-  --accept-writes --confirm-target pbx:5060 --confirm-token <hex> \
+  --accept-writes --confirm-target 10.0.0.20:5060 --confirm-token <hex> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 
 # Reload allowlist via SIGHUP (v1.15+, supervisor pattern):
@@ -414,7 +415,7 @@ elsereno-offensive proxy listen \
 
 -- Modbus write legacy (send) --------------------------------
 elsereno-offensive write modbus send \
-  --target 10.0.0.5:502 --unit 1 --address 100 --value 1234 \
+  --target 10.0.0.5:502 --scope ./scope.yaml --unit 1 --address 100 --value 1234 \
   --accept-writes --confirm-target 10.0.0.5:502 --confirm-token <tok> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 
@@ -423,7 +424,7 @@ elsereno-offensive write modbus send \
 elsereno-offensive exploit list
 elsereno-offensive exploit dry-run --cve CVE-2015-5374 --target 10.0.0.6:50000
 elsereno-offensive exploit run \
-  --cve CVE-2015-5374 --target 10.0.0.6:50000 --proto udp \
+  --cve CVE-2015-5374 --target 10.0.0.6:50000 --scope ./scope.yaml --proto udp \
   --accept-writes --confirm-target 10.0.0.6:50000 --confirm-token <tok>
 # run builds once, sends the bytes it authorised; refuses >4096 B
 

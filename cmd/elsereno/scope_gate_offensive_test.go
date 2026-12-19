@@ -36,6 +36,40 @@ func offensiveScopeCases(addr string) [][]string {
 		{"proxy", "listen", "--plugin", "modbus", "--target", addr, "--listen", "127.0.0.1:0",
 			"--function", "6", "--accept-writes", "--confirm-target", addr, "--confirm-token", "x",
 			"--vault-passphrase-file", "unused.pp"},
+		{"creds-check", "reuse", "--protocol", "ssh", "--target", addr, "--confirm-authorized",
+			"--ssh-host-key", testSSHHostKey, "--creds-file", "unused.600"},
+		{"creds-check", "reuse", "--protocol", "http-basic", "--target", "http://" + addr + "/",
+			"--confirm-authorized", "--insecure-tls", "--creds-file", "unused.600"},
+	}
+}
+
+// testSSHHostKey is a well-formed SHA256 host-key fingerprint (32 zero
+// bytes) for argument validation; no server presents it.
+const testSSHHostKey = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+// TestScope_LargeMovesNeedScope: in the offensive build a credential
+// use, an exploit, a Modbus write and a write-forwarding proxy never
+// run open-ended. Without --scope each is refused with 64 before it
+// reads the vault, the credentials or the confirm token, and opens no
+// connection, even with every human confirmation given.
+func TestScope_LargeMovesNeedScope(t *testing.T) {
+	scopeTestEnv(t, "version: 1\n")
+	addr, accepted, stop := countingListener(t)
+	defer stop()
+	for _, args := range offensiveScopeCases(addr) {
+		if args[0] == "harvest" {
+			continue // a read, not a large move: scope stays optional
+		}
+		err := runRoot(t, args...)
+		if got := exitCode(err); got != core.ExitUsage {
+			t.Errorf("%v without --scope: exit %d (%v), want 64", args[:2], got, err)
+		} else if !strings.Contains(err.Error(), "needs --scope") {
+			t.Errorf("%v: error %q does not name --scope", args[:2], err)
+		}
+	}
+	stop()
+	if n := accepted.Load(); n != 0 {
+		t.Fatalf("%d connections reached the target without a scope", n)
 	}
 }
 

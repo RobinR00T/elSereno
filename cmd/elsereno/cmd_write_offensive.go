@@ -532,7 +532,7 @@ appended to the audit chain at ~/.elsereno/audit.jsonl.`,
 			if !acceptWrites {
 				return fail(core.ExitUsage, errors.New("--accept-writes is required for real delivery"))
 			}
-			if err := scopedLiteral(scopePath, f.target, "modbus"); err != nil {
+			if err := scopedLargeMove(scopePath, f.target, "modbus", "write modbus send"); err != nil {
 				return err
 			}
 			ct, terr := resolveConfirmToken(confirmToken, confirmTokenFile)

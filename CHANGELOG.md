@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`zones rate`: risk by OT zone.** Groups NDJSON findings by the zones
+  of a YAML file (CIDRs, longest prefix wins; consequence 1-5; target
+  security level 0-4, printed only; tolerable risk 1-25, default 8; and
+  the conduits that join zones) and ranks them per zone by likelihood
+  (1-5, the score in bands of 20) x consequence, with a fix line: how far
+  the likelihood has to drop, or that the consequence alone exceeds
+  tolerable and a compensating control on the conduits is needed.
+  Findings in no zone are rated with consequence 5. `--json` for data.
+  Package `internal/zones`; example `examples/zones.yaml` and recipe
+  `scan-zones`. A triage aid, not a risk assessment.
+- **Evidence coverage and data gaps in the exports.** Each exposure
+  counts its independent evidence sources (`scan`, `rescan`, `review`,
+  `measurement`), its scan observations and the SHA-256 observation hash
+  of its newest finding. The Markdown export adds "Evidence coverage" and
+  "Data gaps" sections; SARIF results carry `evidence_sources`,
+  `evidence_source_count`, `observations`, `observation_sha256` and
+  `data_gaps`. The report says that raw payloads are not stored with
+  findings.
 - **Exploitability evidence instead of assumed difficulty.** A review
   decision or proposal can state a `basis` for an acceptance
   (`difficulty_assumed`, `difficulty_measured`, `other`) and carry an
@@ -111,8 +129,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **SSH host-key pinning for `creds-check reuse` (T-OFF-3 closed).**
+  `--ssh-host-key SHA256:<base64>` (as printed by `ssh-keygen -lf`) pins
+  the device's host key; another key ends the handshake before the
+  password is sent. Without a pin or `--insecure-tls`, `CheckSSH`
+  refuses to dial (`ErrHostKeyUnverified`); the library no longer
+  ignores host keys by default. Every audited attempt records its
+  channel (pinned fingerprint, TLS pin, or acknowledged unverified).
+- **Mandatory scope for large moves (offensive build).**
+  `creds-check http`, `creds-check reuse`, `exploit run`,
+  `write modbus send` and `proxy listen` exit 64 without `--scope`,
+  before the vault, credentials or confirm token are read; an
+  out-of-scope target still exits 77 before any connection. The human
+  gates stay on top. ElSereno has no autonomous pivoting: every
+  offensive action is named by the operator. Threat model T-OFF-4.
 - **Living threat model, crypto inventory and security metrics.**
-  `docs/security/THREAT-MODEL.md` (assets, eight entry points, 19
+  `docs/security/THREAT-MODEL.md` (assets, eight entry points, 20
   threats with control, status and gap), `CRYPTO-INVENTORY.md` (every
   crypto import, its quantum risk and what moves first) and
   `METRICS.md` (seven metrics with definition, source and baseline).
@@ -220,6 +252,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking (offensive build):** the large moves listed under Security
+  need `--scope`; scripts that ran them without one now exit 64. The
+  write and proxy examples in the docs use IP literals, which `--scope`
+  requires for those verbs.
 - **Triage reads `auth_state` as a risk factor (higher is worse).**
   `quick_win` asked for `auth_state` ≤ 10, a scale no plugin uses
   (plugins give 90-95 when the service asks for no authentication), so

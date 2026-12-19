@@ -38,6 +38,7 @@ type reuseOpts struct {
 	endpointTk  string
 	tlsPin      string
 	insecureTLS bool
+	sshHostKey  string
 }
 
 // newCredsCheckReuseCmd is the credential-reuse check: it tries
@@ -62,14 +63,23 @@ operator's real credentials to the device needs an authenticated channel,
 so the target device UI (http-basic) must be either pinned or explicitly
 accepted as unverified:
 
-  --tls-pin HEX     pin the device's TLS leaf-certificate SHA-256 (works
-                    with self-signed certs; blocks an on-path MITM)
-  --insecure-tls    acknowledge sending credentials over TLS with NO
-                    certificate verification (also required for ssh,
-                    whose host key is not verified)
+  --tls-pin HEX          pin the device's TLS leaf-certificate SHA-256
+                         (works with self-signed certs; blocks an on-path
+                         MITM) (http-basic)
+  --ssh-host-key SHA256:B64
+                         pin the device's SSH host key, as printed by
+                         ssh-keygen -lf; any other key ends the handshake
+                         before the password is sent (ssh)
+  --insecure-tls         acknowledge sending credentials with NO peer
+                         verification (TLS certificate or SSH host key);
+                         recorded on every audited attempt
 
 Without one of these the check refuses to run, because an on-path
 attacker could otherwise harvest the very credentials being tested.
+
+Scope is required: a credential use is a large move, so the target is
+checked against --scope in code before any connection, and a target
+outside it is refused with exit 77.
 
 Protocols:
 
@@ -84,16 +94,18 @@ attempt is recorded with the credential's source and a per-run salted
 fingerprint only.
 
 AUTHORIZED USE ONLY. Run only against systems you are authorized to test.
-Requires --confirm-authorized and --vault-passphrase-file (for audit keying).
+Requires --scope, --confirm-authorized and --vault-passphrase-file (for
+audit keying).
 
 Examples:
 
-  elsereno creds-check reuse --protocol ssh --target plc.internal:22 \
-    --creds-file ./ad-service-accounts.600 --insecure-tls \
+  elsereno creds-check reuse --protocol ssh --target 10.20.0.5:22 \
+    --scope ./scope.yaml --ssh-host-key SHA256:<43 base64 chars> \
+    --creds-file ./ad-service-accounts.600 \
     --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
 
   elsereno creds-check reuse --protocol http-basic --target https://hmi.internal \
-    --tls-pin 9f2c...<64 hex> \
+    --scope ./scope.yaml --tls-pin 9f2c...<64 hex> \
     --vault-addr https://vault.internal:8200 --vault-mount secret \
     --vault-path ot/shared-admin --vault-token-file ~/.vault-token.600 \
     --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized`
@@ -128,24 +140,15 @@ func addReuseFlags(cmd *cobra.Command, o *reuseOpts) {
 	f.StringVar(&o.endpoint, "endpoint-url", "", "JSON credential endpoint URL")
 	f.StringVar(&o.endpointTk, "endpoint-token-file", "", "0600 file holding the endpoint bearer token")
 	f.StringVar(&o.tlsPin, "tls-pin", "", "hex SHA-256 of the device's TLS leaf certificate to pin (http-basic)")
-	f.BoolVar(&o.insecureTLS, "insecure-tls", false, "acknowledge sending credentials over an unverified TLS/SSH channel")
+	f.BoolVar(&o.insecureTLS, "insecure-tls", false, "acknowledge sending credentials over an unverified TLS/SSH channel (recorded on every audited attempt)")
+	f.StringVar(&o.sshHostKey, "ssh-host-key", "", "SSH host-key fingerprint to pin, SHA256:<base64> as printed by ssh-keygen -lf (ssh)")
 	addPassphraseFileFlag(cmd, &o.ppFile)
 	addScopeFlag(cmd, &o.scopePath)
 }
 
 func runCredsCheckReuse(cmd *cobra.Command, o reuseOpts) error {
-	if o.target == "" {
-		return fail(core.ExitUsage, fmt.Errorf("--target is required"))
-	}
-	if !o.confirmed {
-		return fail(core.ExitUsage, fmt.Errorf(
-			"--confirm-authorized is required: run this only against systems you are authorized to test"))
-	}
-	if o.protocol != creds.ProtoHTTPBasic && o.protocol != creds.ProtoSSH {
-		return fail(core.ExitUsage, fmt.Errorf("--protocol must be %q or %q", creds.ProtoHTTPBasic, creds.ProtoSSH))
-	}
-	if err := checkReuseTLSPosture(o); err != nil {
-		return fail(core.ExitUsage, err)
+	if err := validateReuseOpts(o); err != nil {
+		return err
 	}
 
 	ctx, cancel := context.WithTimeout(cmd.Context(), o.timeout)
@@ -188,6 +191,7 @@ func runCredsCheckReuse(cmd *cobra.Command, o reuseOpts) error {
 	}
 	checker.SSHTimeout = o.timeout
 	checker.Audit = reuseAuditor(rt.Writer, rt.Actor)
+	configureReuseChannel(cmd, checker, o)
 
 	rep, err := dispatchReuse(ctx, checker, o, dialAddr, credList)
 	if err != nil {
@@ -196,13 +200,56 @@ func runCredsCheckReuse(cmd *cobra.Command, o reuseOpts) error {
 	return reportReuse(cmd, rep, rt.AuditPath(), o.jsonOut)
 }
 
+// validateReuseOpts runs every check that needs no network, the vault
+// or the credentials: usage, the authenticated-channel posture and the
+// mandatory scope.
+func validateReuseOpts(o reuseOpts) error {
+	if o.target == "" {
+		return fail(core.ExitUsage, fmt.Errorf("--target is required"))
+	}
+	if !o.confirmed {
+		return fail(core.ExitUsage, fmt.Errorf(
+			"--confirm-authorized is required: run this only against systems you are authorized to test"))
+	}
+	if o.protocol != creds.ProtoHTTPBasic && o.protocol != creds.ProtoSSH {
+		return fail(core.ExitUsage, fmt.Errorf("--protocol must be %q or %q", creds.ProtoHTTPBasic, creds.ProtoSSH))
+	}
+	if err := checkReuseTLSPosture(o); err != nil {
+		return fail(core.ExitUsage, err)
+	}
+	return requireScope(o.scopePath, "creds-check reuse")
+}
+
+// configureReuseChannel sets how the checker authenticates the device
+// before a credential leaves: the SSH host-key pin, or the operator's
+// acknowledged unverified mode, which is also printed and audited.
+func configureReuseChannel(cmd *cobra.Command, checker *creds.ReuseChecker, o reuseOpts) {
+	checker.SSHHostKey = o.sshHostKey
+	checker.AllowUnverifiedHostKey = o.sshHostKey == "" && o.insecureTLS
+	checker.HTTPChannel = httpChannel(o)
+	if o.insecureTLS && o.tlsPin == "" && o.sshHostKey == "" {
+		cmd.PrintErrln("warning: --insecure-tls: the peer is NOT verified; each attempt is audited as acknowledged-unverified")
+	}
+}
+
 // checkReuseTLSPosture enforces that credentials are only sent over a
 // channel whose peer is authenticated. http-basic may pin the device
 // leaf certificate (--tls-pin) or explicitly accept an unverified link
-// (--insecure-tls); ssh has no pin, so it requires the acknowledgement.
+// (--insecure-tls); ssh may pin the host key (--ssh-host-key) or give
+// the same acknowledgement.
 // Without one, a reuse check would ship the operator's real credentials
 // to a target an on-path attacker could impersonate.
 func checkReuseTLSPosture(o reuseOpts) error {
+	if o.sshHostKey != "" {
+		if o.protocol != creds.ProtoSSH {
+			return fmt.Errorf("--ssh-host-key only applies to --protocol %q", creds.ProtoSSH)
+		}
+		if o.tlsPin != "" {
+			return fmt.Errorf("--tls-pin only applies to --protocol %q", creds.ProtoHTTPBasic)
+		}
+		_, err := creds.NormaliseSSHHostKey(o.sshHostKey)
+		return err // pinned: authenticated channel, no ack needed
+	}
 	if o.tlsPin != "" {
 		if o.protocol != creds.ProtoHTTPBasic {
 			return fmt.Errorf("--tls-pin only applies to --protocol %q", creds.ProtoHTTPBasic)
@@ -214,10 +261,24 @@ func checkReuseTLSPosture(o reuseOpts) error {
 	}
 	if !o.insecureTLS {
 		return fmt.Errorf(
-			"sending credentials needs an authenticated channel: pass --tls-pin <sha256> (http-basic) " +
-				"or acknowledge an unverified channel with --insecure-tls")
+			"sending credentials needs an authenticated channel: pass --tls-pin <sha256> (http-basic), " +
+				"--ssh-host-key SHA256:<base64> (ssh), or acknowledge an unverified channel with --insecure-tls")
 	}
 	return nil
+}
+
+// httpChannel labels the HTTP link for the audit row of each attempt.
+func httpChannel(o reuseOpts) string {
+	switch {
+	case o.protocol != creds.ProtoHTTPBasic:
+		return ""
+	case !strings.HasPrefix(strings.ToLower(o.target), "https://"):
+		return "plain-http"
+	case o.tlsPin != "":
+		return "tls-pin"
+	default:
+		return "tls-unverified (acknowledged)"
+	}
 }
 
 // normaliseTLSPin lower-cases and validates a 64-hex-char SHA-256 pin.
@@ -308,6 +369,7 @@ func reuseAuditor(w audit.Writer, actor string) creds.Auditor {
 			"source":      r.Source,
 			"fingerprint": r.Fingerprint,
 			"accepted":    r.Accepted,
+			"channel":     r.Channel,
 			"captured_at": time.Now().UTC().Format(time.RFC3339Nano),
 		})
 		if err != nil {

@@ -116,7 +116,7 @@ payload, and the peer is never trusted.
 
 ```sh
 elsereno-offensive creds-check http \
-  --target https://plc-hmi.internal \
+  --target https://plc-hmi.internal --scope ./scope.yaml \
   --confirm-authorized --json
 ```
 

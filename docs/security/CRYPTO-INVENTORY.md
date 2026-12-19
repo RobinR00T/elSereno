@@ -33,7 +33,7 @@ Owner: the repository maintainer. Toolchain: Go 1.26 (`go.mod`),
 | Webhook and canary delivery | `internal/outputs/webhook/sink.go`, `internal/canary/canary.go` | Go TLS client defaults | Depends on the receiver | No action in this repo |
 | OIDC JWKS fetch | `internal/web/auth/jwks.go` | Go TLS client defaults | Depends on the identity provider | No action in this repo |
 | Probes that fingerprint TLS devices (CWMP, OPC UA HTTPS, PBX HTTP, MQTT, exposure checks) | `internal/protocols/*`, `internal/exposure/cleartext.go` | Whatever the device offers; `InsecureSkipVerify` by design | Not a confidentiality channel: no operator secret is sent | Out of scope for migration |
-| OFF: credential reuse over SSH | `offensive/creds/reuse.go` | `golang.org/x/crypto/ssh` client defaults | The host key is not checked at all (THREAT-MODEL T-OFF-3), which matters more today than the quantum question | Fix the host-key gap first |
+| OFF: credential reuse over SSH | `offensive/creds/reuse.go` | `golang.org/x/crypto/ssh` client defaults; host key pinned by SHA-256 fingerprint (`--ssh-host-key`) or explicitly acknowledged as unverified (THREAT-MODEL T-OFF-3, held since 2026-12-19) | x/crypto v0.60.0 puts `mlkem768x25519-sha256` first in its default key exchanges (`ssh/common.go`) | Keep x/crypto current; no change needed |
 
 ## 2. Signatures and authentication
 
@@ -62,7 +62,7 @@ Owner: the repository maintainer. Toolchain: Go 1.26 (`go.mod`),
 
 1. Keep post-quantum key exchange on `serve`: never set
    `CurvePreferences` without X25519MLKEM768 (test in place).
-2. Close T-OFF-3 (SSH host key) before any algorithm question.
+2. T-OFF-3 (SSH host key) is closed: keep the pin path as the default in the docs.
 3. Ask the vendors on the critical path for dates: Sigstore (release
    signatures), GitHub (attestations, tag verification), the OIDC
    providers operators use (ML-DSA JWTs), and Postgres builds with

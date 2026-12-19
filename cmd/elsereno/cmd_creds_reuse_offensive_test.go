@@ -38,6 +38,9 @@ func TestCheckReuseTLSPosture(t *testing.T) {
 		{"ssh no ack", reuseOpts{protocol: creds.ProtoSSH}, true},
 		{"ssh insecure ack", reuseOpts{protocol: creds.ProtoSSH, insecureTLS: true}, false},
 		{"ssh with pin rejected", reuseOpts{protocol: creds.ProtoSSH, tlsPin: validPin}, true},
+		{"ssh host key pinned", reuseOpts{protocol: creds.ProtoSSH, sshHostKey: testSSHHostKey}, false},
+		{"ssh bad host key", reuseOpts{protocol: creds.ProtoSSH, sshHostKey: "MD5:aa"}, true},
+		{"http with ssh host key rejected", reuseOpts{protocol: creds.ProtoHTTPBasic, sshHostKey: testSSHHostKey}, true},
 	}
 	for _, c := range cases {
 		err := checkReuseTLSPosture(c.o)

@@ -54,6 +54,7 @@ qué orden, con qué argumentos**.
    27. [tristation, SIS Triconex (pasivo y activo)](#727-tristation)
    28. [vnc, ¿pide contraseña el VNC?](#728-vnc)
    29. [mcp serve, findings para un asistente de IA](#729-mcp-serve)
+   30. [zones, riesgo por zona OT](#730-zones)
 8. [El dashboard web](#8-el-dashboard-web)
 9. [Workflows típicos](#9-workflows-típicos)
 10. [Troubleshooting](#10-troubleshooting)
@@ -1495,14 +1496,16 @@ elsereno plaintext-check --target hmi:443 --json   # postura TLS
 elsereno fingerprint probe --plugin s7-exposure    --target plc:102  --json
 elsereno fingerprint probe --plugin opcua-exposure --target plc:4840 --json
 # Credenciales por defecto (build offensive, USO AUTORIZADO):
-elsereno-offensive creds-check http --target https://hmi.internal --confirm-authorized
+elsereno-offensive creds-check http --target https://hmi.internal --scope ./scope.yaml --confirm-authorized
 # Reutilización de credenciales IT en OT (build offensive, USO AUTORIZADO):
 # credenciales de tu almacén (fichero 0600, Vault o endpoint JSON), solo
 # verifica auth, cada intento auditado. Enviar credenciales exige canal
-# autenticado: --tls-pin <sha256> (http-basic, fija el cert del leaf) o
-# --insecure-tls (ack de canal sin verificar; obligatorio en ssh):
-elsereno-offensive creds-check reuse --protocol ssh --target plc:22 --creds-file ./svc.600 --insecure-tls --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
-elsereno-offensive creds-check reuse --protocol http-basic --target https://hmi.internal --creds-file ./svc.600 --tls-pin 9f2c...<64 hex> --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
+# autenticado: --tls-pin <sha256> (http-basic, fija el cert del leaf),
+# --ssh-host-key SHA256:<base64> (ssh, la huella de `ssh-keygen -lf`) o
+# --insecure-tls (ack de canal sin verificar, auditado en cada intento).
+# Exige --scope (64 sin él):
+elsereno-offensive creds-check reuse --protocol ssh --target plc:22 --scope ./scope.yaml --creds-file ./svc.600 --ssh-host-key SHA256:<43 base64> --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
+elsereno-offensive creds-check reuse --protocol http-basic --target https://hmi.internal --scope ./scope.yaml --creds-file ./svc.600 --tls-pin 9f2c...<64 hex> --vault-passphrase-file ~/.elsereno/pass.600 --confirm-authorized
 # Catálogo de trazabilidad al estándar:
 elsereno standards --protocol opcua-exposure --json
 ```
@@ -1695,6 +1698,54 @@ propose_finding_status {"id":"L1",...}: error "review: no review store (needs DA
 
 Con un fichero los ids son `L<línea>`; con la base de datos, los UUID
 de los findings.
+
+### 7.30 `zones`
+
+`zones rate` agrupa findings NDJSON por zona OT y, en cada zona, los
+ordena por riesgo con una línea de arreglo. Sigue la idea de partir la
+planta en zonas unidas por conduits: tú declaras las zonas, ElSereno
+pone la probabilidad a partir de lo que observó.
+
+| Flag            | Uso |
+|-----------------|-----|
+| `--zones F`     | fichero YAML de zonas (obligatorio; 64 si falta, 78 si no valida) |
+| `--from-file F` | findings NDJSON (por defecto, stdin) |
+| `--json`        | los informes de zona como JSON |
+
+Fichero de zonas (claves desconocidas se rechazan):
+
+```yaml
+version: 1
+tolerable: 8            # 1-25, por defecto 8
+zones:
+  - name: cell-1
+    cidrs: [10.0.1.0/24]
+    consequence: 5      # 1-5: lo grave que sería comprometer la zona
+    sl_target: 3        # 0-4: nivel de seguridad objetivo (solo se imprime)
+    tolerable: 5        # opcional, sustituye al del fichero
+conduits:
+  - {name: dmz-cell-1, from: dmz, to: cell-1}
+```
+
+- **Probabilidad** 1-5: el score del finding en tramos de 20 (0-19 es 1,
+  80-100 es 5). **Riesgo** = probabilidad x consecuencia.
+- Una dirección cae en la zona con el prefijo más largo que la contiene,
+  así una celda recortada de un área mayor es su propia zona.
+- Por encima de lo tolerable, la línea de arreglo dice hasta qué
+  probabilidad hay que bajar (cerrar, restringir o autenticar el
+  servicio, o filtrarlo en el conduit). Si ni con probabilidad 1 se
+  llega, lo dice: la consecuencia sola supera lo tolerable y hace falta
+  un control compensatorio en los conduits o rebajar la consecuencia por
+  diseño.
+- Lo que no cae en ninguna zona sale en `(unzoned)` con consecuencia 5.
+
+Es una ayuda de triage, no una evaluación de riesgo: la probabilidad sale
+de un solo finding y la consecuencia es la que escribas.
+
+```bash
+elsereno scan --input list:targets.txt > findings.ndjson
+elsereno zones rate --zones ./zones.yaml --from-file findings.ndjson
+```
 
 ---
 
@@ -2378,6 +2429,19 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8787/api/v1/trend?days=30'
 ```
 
+Desde el 19-12-2026 cada fila del export dice en qué se apoya. El
+Markdown añade dos secciones tras la tabla: **Evidence coverage** (por
+fila, las fuentes independientes que la corroboran, cuántas, las
+observaciones y el SHA-256 de la observación) y **Data gaps** (lo que
+nadie comprobó, contado). Las fuentes son `scan` (el finding), `rescan`
+(un scan posterior lo volvió a ver), `review` (una persona decidió) y
+`measurement` (una persona midió la explotabilidad). El SARIF lleva lo
+mismo en las propiedades de cada resultado: `evidence_sources`,
+`evidence_source_count`, `observations`, `observation_sha256` y
+`data_gaps`. El hash identifica lo que vio el plugin junto con el
+target; ElSereno no guarda hoy los bytes en bruto con el finding, y el
+propio informe lo dice como hueco.
+
 #### Explotabilidad medida (desde el 17-12-2026)
 
 "Es difícil de explotar" deja de valer como motivo suelto para aceptar un
@@ -2643,7 +2707,7 @@ elsereno-offensive write modbus proxy-dry-run \
 # 3) Arranca el proxy write-gated con ese token:
 elsereno-offensive proxy listen --plugin modbus \
     --listen 127.0.0.1:5020 \
-    --target 10.0.0.5:502 \
+    --target 10.0.0.5:502 --scope ./scope.yaml \
     --write "unit=1;fc=6;start=100;end=200" \
     --accept-writes \
     --confirm-target 10.0.0.5:502 \

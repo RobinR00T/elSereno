@@ -18,8 +18,8 @@ API and schedule scans), **discover**, **fingerprint probe**,
 **plaintext-check**, **tui --input**, **opcua probe-anon** and
 **probe-write**, **s7 probe**, **probe-protection** and
 **probe-identity**, and in the offensive build **write modbus send**,
-**exploit run**, **proxy listen**, **harvest** and **creds-check http**,
-plus **dial** (which applies only **dial.blocked_numbers**).
+**exploit run**, **proxy listen**, **harvest**, **creds-check http** and
+**creds-check reuse**, plus **dial** (which applies only **dial.blocked_numbers**).
 **lint --scope** only validates it. Until 2026-10-17 only **scan**,
 **serve** and **dial** took it. Nothing loads it on its own: a
 *scope.yaml* in the working directory is not read, and without
@@ -116,6 +116,13 @@ connects to it, so the name cannot resolve elsewhere after the check;
 header. **write modbus send**, **exploit run** and **proxy listen**
 need **--target** as an IP:port with **--scope** (exit 64 otherwise):
 their confirm token covers the target as typed.
+
+In the offensive build the large moves (**creds-check http**,
+**creds-check reuse**, **exploit run**, **write modbus send** and
+**proxy listen**) refuse to run without **--scope** (exit 64): a
+credential use, an exploit or a write never runs against an undeclared
+target, and the human confirmations stay on top of the scope check.
+**harvest** is a read and keeps scope optional.
 
 A dropped target is not probed and leaves no trace: there is no
 per-target message and no audit event. When no target is left, **scan**,

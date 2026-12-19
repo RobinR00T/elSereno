@@ -87,6 +87,13 @@ func writeSARIFExport(buf *bytes.Buffer, rows []review.Exposure, version string)
 		if e.Evidence != nil {
 			extra["exploitability_evidence"] = viewEvidence(e.Evidence)
 		}
+		extra["evidence_sources"] = e.Sources()
+		extra["evidence_source_count"] = len(e.Sources())
+		extra["observations"] = e.Observations
+		extra["data_gaps"] = e.Gaps()
+		if e.FindingSHA256 != "" {
+			extra["observation_sha256"] = e.FindingSHA256
+		}
 		if err := sw.WriteFindingWith(f, e.Address, e.Port, extra); err != nil {
 			return err
 		}
@@ -103,7 +110,8 @@ func writeMarkdownExport(buf *bytes.Buffer, rows []review.Exposure, onlyOpen boo
 	for i, e := range rows {
 		md[i] = markdown.Row{Protocol: e.Protocol, Severity: e.Severity, Score: e.Score,
 			Address: e.Address, Port: e.Port, Status: string(e.Status),
-			FirstSeen: e.FirstSeen, LastSeen: e.CreatedAt}
+			FirstSeen: e.FirstSeen, LastSeen: e.CreatedAt,
+			Sources: e.Sources(), Observations: e.Observations, SHA256: e.FindingSHA256, Gaps: e.Gaps()}
 	}
 	return markdown.Write(buf, title, time.Now(), md)
 }

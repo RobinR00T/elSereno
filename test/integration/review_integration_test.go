@@ -139,6 +139,11 @@ VALUES ($1, 'decision', 'fixed', 'mcp:test', 'mcp')`, f1)
 		mine.FirstSeen.Sub(t0).Abs() > time.Microsecond || mine.Factors == nil {
 		t.Fatalf("exposure of f2: %+v", mine)
 	}
+	// Both findings of the pair are observations; the stored one-byte
+	// hash is not a SHA-256, so none is reported (and it is a data gap).
+	if mine.Observations != 2 || mine.FindingSHA256 != "" {
+		t.Fatalf("exposure observations/hash: %d %q", mine.Observations, mine.FindingSHA256)
+	}
 	// Migration 00024: the basis and the measurement are stored, read
 	// back, and refused by the database when they contradict each other.
 	if _, err := pool.Exec(ctx, `INSERT INTO finding_review_events (finding_id, kind, status, actor, source, basis)

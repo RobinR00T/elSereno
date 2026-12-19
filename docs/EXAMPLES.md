@@ -447,6 +447,39 @@ elsereno scoring example
 elsereno why 127.0.0.1:5007
 ```
 
+### Riesgo por zona OT (receta `scan-zones`)
+
+`zones rate` agrupa los findings por zona según un fichero que escribes
+tú (`examples/zones.yaml`: CIDR de cada zona, consecuencia 1-5 de que
+la comprometan, nivel de seguridad objetivo y riesgo tolerable) y, por
+zona, ordena qué arreglar primero. Riesgo = probabilidad (1-5, sacada
+del score en tramos de 20) x consecuencia. Es una ayuda de triage, no
+una evaluación de riesgo. Salida real del laboratorio (19-12-2026):
+
+```text
+$ elsereno zones rate --zones zones.yaml --from-file findings.ndjson
+## Zone lab-cell
+
+Consequence 4, SL-T 2, tolerable 6. 6 of 6 findings over tolerable.
+Conduits: dmz-to-cell (from lab-dmz).
+
+| # | Risk | L | Endpoint | Protocol | Score | Fix |
+|---:|---:|---:|---|---|---:|---|
+| 1 | 16 | 4 | 127.0.0.1:5007 | slmp | 77 | bring likelihood from 4 to 1 or less (close, restrict or authenticate the service, or filter it at the conduit) |
+...
+| 6 | 8 | 2 | 127.0.0.1:5007 | banner | 28 | bring likelihood from 2 to 1 or less (close, restrict or authenticate the service, or filter it at the conduit) |
+
+## Zone lab-dmz
+
+Consequence 2, SL-T 1, tolerable 8. 0 of 0 findings over tolerable.
+```
+
+Un finding que no cae en ninguna zona va a `(unzoned)` con
+consecuencia 5: un activo que nadie ha colocado no se da por inocuo.
+Si la consecuencia sola ya supera lo tolerable, la línea de arreglo lo
+dice: bajar la probabilidad no basta y hace falta un control
+compensatorio en los conduits. `--json` saca lo mismo como datos.
+
 ### Con un asistente de IA: mcp serve
 
 `elsereno mcp serve` deja que un asistente (Claude, Copilot) lea los

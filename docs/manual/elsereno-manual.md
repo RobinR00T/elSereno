@@ -989,7 +989,7 @@ elsereno-offensive write modbus dry-run \
 
 # Paso 2: envío real con los tres flags
 elsereno-offensive write modbus send \
-  --target 10.0.0.5:502 --unit 1 --address 100 --value 1234 \
+  --target 10.0.0.5:502 --scope ./scope.yaml --unit 1 --address 100 --value 1234 \
   --accept-writes \
   --confirm-target 10.0.0.5:502 \
   --confirm-token 9f8e7d… \
@@ -1012,7 +1012,7 @@ elsereno-offensive write modbus proxy-dry-run \
 
 # Lanzar el proxy con el YAML
 elsereno-offensive proxy listen \
-  --allow-file /etc/elsereno/modbus-gate.yaml \
+  --allow-file /etc/elsereno/modbus-gate.yaml --scope ./scope.yaml \
   --listen 127.0.0.1:15020 \
   --accept-writes --confirm-target 10.0.0.5:502 \
   --confirm-token <hex> --vault-passphrase-file ~/.elsereno/dev.pp
@@ -1039,7 +1039,7 @@ elsereno-offensive exploit show CVE-2015-5374
 elsereno-offensive exploit dry-run --cve CVE-2015-5374 --target 10.0.0.6:50000
 
 elsereno-offensive exploit run \
-  --cve CVE-2015-5374 --target 10.0.0.6:50000 --proto udp \
+  --cve CVE-2015-5374 --target 10.0.0.6:50000 --scope ./scope.yaml --proto udp \
   --accept-writes --confirm-target 10.0.0.6:50000 --confirm-token … \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```
@@ -1116,21 +1116,21 @@ genera el YAML Y el confirm-token en una sola llamada.
 ```sh
 # SIP, permitir sólo INVITE + REGISTER
 elsereno-offensive write sip dry-run \
-  --target pbx.ejemplo.com:5060 \
+  --target 10.0.0.20:5060 \
   --method INVITE --method REGISTER \
   --vault-passphrase-file ~/.elsereno/vault.pp \
   --emit-allow-file /etc/elsereno/sip-gate.yaml
 
 # Output:
 #   Protocol:     sip
-#   Target:       pbx.ejemplo.com:5060
+#   Target:       10.0.0.20:5060
 #   Allowed:      INVITE, REGISTER
 #   Always-safe:  OPTIONS, ACK, BYE, CANCEL, PRACK
 #   PayloadHash:  0faed99d…
 #   ConfirmToken: <hex-de-32-bytes>   ← para el --confirm-token del proxy
 #
 #   allow-file written to: /etc/elsereno/sip-gate.yaml (0600)
-#   next: elsereno proxy listen --allow-file /etc/elsereno/sip-gate.yaml --accept-writes ...
+#   next: elsereno proxy listen --allow-file /etc/elsereno/sip-gate.yaml --scope <scope.yaml> --accept-writes ...
 ```
 
 Dry-runs disponibles:
@@ -1148,10 +1148,10 @@ Dry-runs disponibles:
 
 ```sh
 elsereno-offensive proxy listen \
-  --allow-file /etc/elsereno/sip-gate.yaml \
+  --allow-file /etc/elsereno/sip-gate.yaml --scope ./scope.yaml \
   --listen 127.0.0.1:5060 \
   --accept-writes \
-  --confirm-target pbx.ejemplo.com:5060 \
+  --confirm-target 10.0.0.20:5060 \
   --confirm-token <el-hex-del-dry-run> \
   --vault-passphrase-file ~/.elsereno/vault.pp
 ```
@@ -1187,10 +1187,10 @@ la CLI directa:
 # equivalente al ejemplo SIP de arriba
 elsereno-offensive proxy listen \
   --plugin sip \
-  --target pbx.ejemplo.com:5060 \
+  --target 10.0.0.20:5060 --scope ./scope.yaml \
   --method INVITE --method REGISTER \
   --listen 127.0.0.1:5060 \
-  --accept-writes --confirm-target pbx.ejemplo.com:5060 \
+  --accept-writes --confirm-target 10.0.0.20:5060 \
   --confirm-token <hex> --vault-passphrase-file ~/.elsereno/vault.pp
 ```
 
@@ -1207,7 +1207,7 @@ permitir solo llamadas a ciertos prefijos E.164 (bloqueando
 ```sh
 # dry-run: permite INVITE + REGISTER, pero sólo a +34 / +44
 elsereno-offensive write sip dry-run \
-  --target pbx.ejemplo.com:5060 \
+  --target 10.0.0.20:5060 \
   --method INVITE --method REGISTER \
   --to-prefix "+34" --to-prefix "+44" \
   --vault-passphrase-file ~/.elsereno/dev.pp \
@@ -1215,7 +1215,7 @@ elsereno-offensive write sip dry-run \
 
 # Output:
 #   Protocol:     sip
-#   Target:       pbx.ejemplo.com:5060
+#   Target:       10.0.0.20:5060
 #   Allowed:      INVITE, REGISTER
 #   Always-safe:  OPTIONS, ACK, BYE, CANCEL, PRACK
 #   ToPrefixes:   +34, +44
@@ -1227,7 +1227,7 @@ YAML emitido con `to_prefixes:` estructural (round-tripeable):
 
 ```yaml
 plugin: sip
-target: pbx.ejemplo.com:5060
+target: 10.0.0.20:5060
 methods:
   - INVITE
   - REGISTER
@@ -1263,7 +1263,7 @@ su IP y secuestrar las llamadas entrantes al AoR legítimo.
 ```sh
 # dry-run: permite REGISTER pero sólo para dos AoRs concretos
 elsereno-offensive write sip dry-run \
-  --target pbx.ejemplo.com:5060 \
+  --target 10.0.0.20:5060 \
   --method REGISTER \
   --aor "sip:alice@pbx.ejemplo.com" \
   --aor "sip:bob@pbx.ejemplo.com" \
@@ -1272,7 +1272,7 @@ elsereno-offensive write sip dry-run \
 
 # Output:
 #   Protocol:     sip
-#   Target:       pbx.ejemplo.com:5060
+#   Target:       10.0.0.20:5060
 #   Allowed:      REGISTER
 #   Always-safe:  OPTIONS, ACK, BYE, CANCEL, PRACK
 #   ToPrefixes:   (none, INVITE destination not constrained)
@@ -1285,7 +1285,7 @@ YAML emitido con `aors:` estructural (round-tripeable):
 
 ```yaml
 plugin: sip
-target: pbx.ejemplo.com:5060
+target: 10.0.0.20:5060
 methods:
   - REGISTER
 aors:

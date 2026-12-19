@@ -45,3 +45,48 @@ func TestWriteEmpty(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 }
+
+func TestWriteEvidenceSections(t *testing.T) {
+	t0 := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	sha := strings.Repeat("ab", 32)
+	rows := []Row{
+		{Protocol: "s7", Severity: "high", Score: 80, Address: "192.0.2.20", Port: 102, Status: "open",
+			FirstSeen: t0, LastSeen: t0, Sources: []string{"scan", "rescan", "review"}, Observations: 3, SHA256: sha},
+		{Protocol: "modbus", Severity: "low", Score: 20, Address: "192.0.2.21", Port: 502, Status: "open",
+			FirstSeen: t0, LastSeen: t0, Sources: []string{"scan"}, Observations: 1,
+			Gaps: []string{"single observation", "no human review", "no SHA-256 observation hash"}},
+	}
+	var out strings.Builder
+	if err := Write(&out, "Exposure", t0, rows); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{
+		"## Evidence coverage",
+		"1 of 2 rows rest on two or more independent sources.",
+		"| 192.0.2.20:102 | s7 | scan, rescan, review | 3 | 3 | " + sha + " |",
+		"| 192.0.2.21:502 | modbus | scan | 1 | 1 |  |",
+		"## Data gaps",
+		"- single observation: 1 of 2 rows",
+		"- no SHA-256 observation hash: 1 of 2 rows",
+		"- Raw payloads are not kept with findings",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "## Evidence coverage") < strings.Index(got, "## Findings") {
+		t.Error("evidence sections must follow the findings table")
+	}
+}
+
+// Rows without evidence data (older callers) keep the old report.
+func TestWriteNoEvidenceSections(t *testing.T) {
+	var out strings.Builder
+	if err := Write(&out, "x", time.Now(), []Row{{Protocol: "vnc", Severity: "high", Address: "192.0.2.1", Port: 1, Status: "open"}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "Evidence coverage") {
+		t.Fatalf("unexpected evidence section:\n%s", out.String())
+	}
+}

@@ -86,7 +86,7 @@ allowlisted.
 ```sh
 # 1) Mint the session confirm-token (ADR-039 triple-confirm):
 elsereno-offensive write slmp proxy-dry-run \
-  --target plc.internal:5007 \
+  --target 10.0.0.5:5007 \
   --slmp-command 0x1401 \          # Device Write Batch
   --slmp-command 0x1002 \          # Remote Stop
   --slmp-device 0xA8 \             # optional: narrow the batch write to D (0xA8), M (0x90), ...
@@ -94,9 +94,9 @@ elsereno-offensive write slmp proxy-dry-run \
 
 # 2) Run the gated proxy (TCP/5007) with the triple-confirm fence:
 elsereno-offensive proxy listen --plugin slmp \
-  --listen 127.0.0.1:5007 --target plc.internal:5007 \
+  --listen 127.0.0.1:5007 --target 10.0.0.5:5007 --scope ./scope.yaml \
   --slmp-command 0x1401 --slmp-command 0x1002 --slmp-device 0xA8 \
-  --accept-writes --confirm-target plc.internal:5007 \
+  --accept-writes --confirm-target 10.0.0.5:5007 \
   --confirm-token <token-from-dry-run> \
   --vault-passphrase-file ~/.elsereno/dev.pp
 ```

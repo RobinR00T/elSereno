@@ -45,7 +45,7 @@ func emitAllowFile(cmd *cobra.Command, path string, af proxyAllowFile) error {
 		return fmt.Errorf("emit allow-file: write %s: %w", path, err)
 	}
 	cmd.Printf("\nallow-file written to: %s (0600)\n", path)
-	cmd.Printf("next: elsereno proxy listen --allow-file %s --accept-writes ...\n", path)
+	cmd.Printf("next: elsereno proxy listen --allow-file %s --scope <scope.yaml> --accept-writes ...\n", path)
 	return nil
 }
 
