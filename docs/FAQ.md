@@ -53,6 +53,11 @@ a internet en runtime salvo para las APIs de input externas
 (Shodan/Censys/etc). Para air-gap real, usa `--input list:` o
 `--input nmap:` como fuente de targets.
 
+Para que además no pueda salir aunque alguien lo configure mal, define
+`ELSERENO_EGRESS_ALLOW=` (vacía): cualquier petición a un tercero (OSINT,
+sinks, canary, JWKS, OTLP) falla antes de conectar; loopback sigue
+pasando. La lista completa de destinos está en el MANUAL §18.
+
 ### ¿Cómo verifico la integridad del binario?
 
 Cada release incluye `checksums.txt` + GPG signature en

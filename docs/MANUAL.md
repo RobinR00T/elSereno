@@ -341,6 +341,7 @@ serve **exige** TLS + `--i-know-what-im-doing`.
 | `ELSERENO_WEB_BIND`               | `127.0.0.1:8787`                         | Bind por defecto de `serve`.                           |
 | `ELSERENO_WEB_TOKEN_TTL_DAYS`     | `30`                                     | TTL de tokens web.                                     |
 | `ELSERENO_LOG_LEVEL`              | `info`                                   | `debug` / `info` / `warn` / `error`.                   |
+| `ELSERENO_EGRESS_ALLOW`           | (sin definir: sin límite)                | Salida a terceros denegada por defecto. Definida, aunque vacía, solo deja salir a los hosts de la lista (separados por comas; `.dominio` cubre subdominios; loopback siempre). Ver §18. |
 | `ELSERENO_VAULT_PASSPHRASE`       | (vacío)                                  | **No usar en prod**: pasa el passphrase al vault via env. Equivalente a `--vault-passphrase-file` pero más inseguro (PITF-032). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`     | (vacío)                                  | Endpoint OpenTelemetry para traces / metrics.          |
 | `SHODAN_API_KEY`                  | (vacío)                                  | Clave API Shodan; prefiere `elsereno creds store`.     |
@@ -1009,6 +1010,7 @@ y el dashboard usan la misma función (`triage.BucketFindings`).
 | Flag             | Uso                                            |
 |------------------|------------------------------------------------|
 | `--from-file F`  | leer findings desde F (default: stdin)         |
+| `--list`         | además, un finding por línea en el orden en que los tomaría un atacante automatizado: `quick_win` primero, luego strategic, utility y routine; dentro de cada cubo, el score más alto primero |
 
 **Ejemplos:**
 
@@ -1018,7 +1020,27 @@ elsereno scan --input list:targets.txt | elsereno triage
 
 # Desde archivo:
 elsereno triage --from-file findings.ndjson
+
+# Lista, lo que un atacante automatizado tomaría primero arriba:
+elsereno triage --from-file findings.ndjson --list
 ```
+
+Con los simuladores del laboratorio (`examples/run-examples.sh`), tras
+los cuatro contadores:
+
+```text
+quick_win  high       77  slmp        127.0.0.1:5007
+quick_win  high       67  melsoft     127.0.0.1:5007
+utility    low        28  banner      127.0.0.1:5007
+utility    low        28  banner      127.0.0.1:1502
+utility    low        28  banner      127.0.0.1:4840
+routine    high       67  opcua       127.0.0.1:4840
+```
+
+Un `quick_win` es un servicio sin autenticación con un finding high o
+critical: lo primero que explota un framework de pentest multiagente.
+La correspondencia entre comprobaciones y ese orden está en
+[exposure-auditing.md](exposure-auditing.md#what-an-automated-attacker-takes-first).
 
 Salida agrupada: una sección por bucket con los findings
 de ese bucket.
@@ -1964,6 +1986,8 @@ elsereno serve --scan-store=db --audit-retention-days 90 \
 | `OCI image runtime: tzdata: cannot find zone "..."`              | Sistema sin tzdata bundle                              | `apt install tzdata` o equivalente                                        |
 | `elsereno serve: scheduler exited: ...`                          | Bug del scheduler, reportar issue                     | Captura stderr + abre issue                                               |
 | `401`/`403` en `/api/v1/*`                                        | `serve` con OIDC: falta el Bearer JWT o el rol          | Pasa `Authorization: Bearer <jwt>` del emisor configurado en `auth.oidc` |
+| `429 Too Many Requests` de `serve` con `Retry-After: 300` y `too many failed authentications` | Diez `401`/`403` desde tu IP en cinco minutos (ráfaga de autenticación fallida; en stderr sale `auth_failure_burst`) | Arregla el token o el rol y espera cinco minutos; loopback nunca se frena |
+| `egress: destination not on ELSERENO_EGRESS_ALLOW: "<host>"`        | `ELSERENO_EGRESS_ALLOW` está definida y ese host no está en la lista | Añade el host (o `.dominio`) a la variable, o quítala para volver a no tener límite |
 | `429 Too Many Requests` de `serve` (con `Retry-After: 60`)        | Te pasaste de `web.rate_limit_per_min_ip` (100/min, no loopback) o de `web.rate_limit_per_min_token` (300/min por Bearer o `X-Operator`) | Espera los segundos de `Retry-After` o sube el límite en `elsereno.yaml` (`0` lo apaga); PITF-100 |
 | `415` / `403` / `421` de `serve`                                   | Cuerpo o `Content-Type` que no es JSON/NDJSON, petición desde otro origen, o `Host` que no es loopback | Manda `-H 'Content-Type: application/json'` (curl `-d` manda form por defecto); llama a `127.0.0.1` o `localhost` (PITF-092) |
 
@@ -2364,6 +2388,20 @@ Con `rate_limit_per_min_token: 3` y la misma `X-Operator`, cuatro
 peticiones seguidas a `/api/v1/health` desde loopback devuelven `200
 200 200 429`; otro `X-Operator`, una petición sin cabecera y
 `/healthz` siguen en `200`.
+
+Desde el 19-12-2026 `serve` frena además las ráfagas de autenticación
+fallida por origen: diez respuestas `401` o `403` a la misma IP (o /64)
+en cinco minutos y esa IP recibe `429` con `Retry-After: 300` el resto
+de la ventana, antes de llegar a la autenticación, aunque traiga un
+token bueno. Es lo que dejan el password spraying y una herramienta que
+repite la misma llamada rechazada, muy por debajo del límite por IP. La
+ráfaga sale una vez por ventana en stderr como evento propio, en JSON:
+`"event":"auth_failure_burst"`, `at` (UTC), `source`, `count`, `window`
+y `held`. El origen es la IP, nunca el token. Loopback se cuenta y se
+avisa pero no se frena (`held: false`), por el mismo motivo que el
+límite por IP: detrás de un proxy inverso en la misma máquina todos los
+clientes son loopback. Solo cuentan las respuestas de la autenticación y
+los handlers, no un `403` del guardián de origen.
 
 ### Scans
 
@@ -2916,6 +2954,48 @@ webs lo rechaza (421 por el `Host` público, 403 por el `Origin`). Para
 servir fuera de loopback, `serve` hace TLS por su cuenta y exige OIDC:
 `--addr 0.0.0.0:8443 --tls-cert ... --tls-key ... --i-know-what-im-doing`
 con `auth.oidc` configurado.
+
+### Salida a terceros (egress)
+
+Sin configurar nada, el binario solo habla con los targets que le das,
+y eso lo gobierna `--scope`. No comprueba versiones ni manda telemetría
+fuera. Estos son todos los destinos que no son targets, y solo existen
+si los configuras:
+
+| Destino | Cuándo | Dónde se configura |
+|---|---|---|
+| `api.shodan.io`, `internetdb.shodan.io`, `search.censys.io`, `fofa.info`, `api.zoomeye.org`, `www.onyphe.io`, `api.binaryedge.io` | `scan --input <proveedor>:...` | el prefijo de `--input` |
+| URL del webhook, Jira, `api.github.com` (o tu GitHub Enterprise) | sinks de salida | config del sink |
+| webhook del canary | eventos de violación de scope | config del canary |
+| endpoint JWKS del IdP | `serve` con `auth.oidc` | `auth.oidc.jwks_url` |
+| URL de `tui --watch` | TUI contra un `serve` remoto | el argumento |
+| colector OTLP (por defecto `127.0.0.1:4317`) | `OTEL_TRACES_EXPORTER=otlp` | `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| Postgres | `--scan-store=db`, `db migrate` | `DATABASE_URL` (no lo cubre la variable de abajo; fuera de loopback exige TLS verificado) |
+
+`ELSERENO_EGRESS_ALLOW` lo convierte en denegado por defecto: definida,
+aunque esté vacía, cualquier petición de las filas de arriba (salvo
+Postgres) a un host fuera de la lista falla antes de abrir conexión,
+redirecciones incluidas. Entradas separadas por comas: un host o IP
+exactos (`api.shodan.io`) o `.dominio` para el dominio y sus subdominios
+(`.example.com`). Loopback siempre pasa, para no romper un IdP, colector
+o sidecar locales. Un host en la lista no entra en el scope: el tráfico
+a targets sigue mandado por `--scope`.
+
+```bash
+# Solo InternetDB y el IdP de la empresa; todo lo demás, denegado:
+export ELSERENO_EGRESS_ALLOW=internetdb.shodan.io,.idp.example.com
+```
+
+Con la variable vacía, el laboratorio de ejemplos da:
+
+```text
+$ ELSERENO_EGRESS_ALLOW= elsereno scan --input internetdb:192.0.2.10 --scope scope.yaml --no-progress
+elsereno: internetdb: http: Get "https://internetdb.shodan.io/192.0.2.10": egress: destination not on ELSERENO_EGRESS_ALLOW: "internetdb.shodan.io"
+[exit 65]
+```
+
+Para `serve` en producción, combínalo con un cortafuegos de salida en el
+host: la variable cubre lo que hace el binario, no otros procesos.
 
 ---
 

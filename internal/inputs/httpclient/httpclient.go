@@ -14,16 +14,18 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"local/elsereno/internal/egress"
 )
 
 // New returns an *http.Client with the given timeout that refuses a
 // redirect whose host, port or scheme differs from the first request. A
 // redirect that keeps all three is followed, up to the usual 10 hops.
 func New(timeout time.Duration) *http.Client {
-	return &http.Client{
+	return egress.Guard(&http.Client{
 		Timeout:       timeout,
 		CheckRedirect: refuseHostChange,
-	}
+	})
 }
 
 func refuseHostChange(req *http.Request, via []*http.Request) error {

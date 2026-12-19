@@ -6,6 +6,12 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
 ## Unreleased (on `main`, not yet tagged)
 
 **New**
+- **`triage --list`:** every finding in the order an automated attacker
+  would take them, no-auth high findings first.
+- **Deny-by-default egress:** `ELSERENO_EGRESS_ALLOW` limits the third-party
+  services the binary may reach; unset changes nothing.
+- **Failed-auth bursts throttled:** `serve` answers 429 to a source after ten
+  401/403 in five minutes and logs an `auth_failure_burst` event.
 - **`elsereno zones rate`:** group findings by OT zone and rank, per zone,
   what to fix first by likelihood x consequence against a tolerable risk.
 - **Evidence coverage in exports:** each Markdown or SARIF row says how many

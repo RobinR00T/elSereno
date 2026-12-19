@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"local/elsereno/internal/core"
+	"local/elsereno/internal/egress"
 	"local/elsereno/internal/standards"
 )
 
@@ -55,7 +56,7 @@ func New(cfg Config) *Sink {
 		cfg.BaseURL = "https://api.github.com"
 	}
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 10 * time.Second}
+		cfg.Client = egress.Guard(&http.Client{Timeout: 10 * time.Second})
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	return &Sink{cfg: cfg}

@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"local/elsereno/internal/core"
+	"local/elsereno/internal/render"
 	"local/elsereno/internal/scoring"
 	"local/elsereno/internal/triage"
 )
@@ -127,9 +128,17 @@ func newWhyCmd() *cobra.Command {
 // per line on stdin or --from-file.
 func newTriageCmd() *cobra.Command {
 	var path string
+	var list bool
 	cmd := &cobra.Command{
 		Use:   "triage",
 		Short: "Group NDJSON findings into quick-win / strategic / utility / routine",
+		Long: `Group NDJSON findings into quick-win / strategic / utility / routine.
+
+--list also prints every finding, one per line, in the order an
+automated attacker would take them: quick_win first (high or critical
+with no authentication on the service, the first thing a fast
+multi-agent pentest run exploits), then strategic, utility and
+routine, the highest score first inside each bucket.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			r := os.Stdin
 			if path != "" {
@@ -152,11 +161,77 @@ func newTriageCmd() *cobra.Command {
 			s := triage.BucketFindings(findings)
 			cmd.Printf("quick_win: %d\nstrategic: %d\nutility:   %d\nroutine:   %d\n",
 				len(s.QuickWin), len(s.Strategic), len(s.Utility), len(s.Routine))
+			if list {
+				rows, err := triageRows(raw)
+				if err != nil {
+					return fail(core.ExitDataErr, err)
+				}
+				cmd.Println()
+				for _, r := range rows {
+					cmd.Printf("%-9s  %-8s  %3d  %-10s  %s\n", r.bucket, r.severity, r.score, r.protocol, r.where)
+				}
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&path, "from-file", "", "read NDJSON findings from this file (default: stdin)")
+	cmd.Flags().BoolVar(&list, "list", false, "also list every finding, attacker-first: quick_win, strategic, utility, routine, highest score first")
 	return cmd
+}
+
+// triageRow is one line of `triage --list`.
+type triageRow struct {
+	bucket, severity, protocol, where string
+	score, rank                       int
+}
+
+// triageRows orders findings attacker-first: by bucket (quick_win,
+// strategic, utility, routine), then score descending. Address and
+// protocol come from the file, so they are printed through SafeBytes.
+func triageRows(raw []byte) ([]triageRow, error) {
+	rank := map[string]int{triage.BucketQuickWin: 0, triage.BucketStrategic: 1, triage.BucketUtility: 2, triage.BucketRoutine: 3}
+	findings, err := parseNDJSONFindings(raw)
+	if err != nil {
+		return nil, err
+	}
+	var rows []triageRow
+	i := 0
+	for _, line := range splitLines(raw) {
+		if len(line) == 0 {
+			continue
+		}
+		var loc struct {
+			Address string `json:"address"`
+			Port    int    `json:"port"`
+			Target  string `json:"target"`
+		}
+		_ = json.Unmarshal(line, &loc) // parseNDJSONFindings already rejected bad JSON
+		where := loc.Target
+		if loc.Address != "" {
+			where = loc.Address
+			if loc.Port > 0 {
+				where = fmt.Sprintf("%s:%d", loc.Address, loc.Port)
+			}
+		}
+		f := findings[i]
+		i++
+		b := triage.Group(f)
+		rows = append(rows, triageRow{
+			bucket:   b,
+			severity: render.SafeBytes([]byte(string(f.Severity))),
+			protocol: render.SafeBytes([]byte(f.Protocol)),
+			where:    render.SafeBytes([]byte(where)),
+			score:    f.Score,
+			rank:     rank[b],
+		})
+	}
+	sort.SliceStable(rows, func(a, b int) bool {
+		if rows[a].rank != rows[b].rank {
+			return rows[a].rank < rows[b].rank
+		}
+		return rows[a].score > rows[b].score
+	})
+	return rows, nil
 }
 
 // parseNDJSONFindings decodes a buffer of newline-delimited NDJSON

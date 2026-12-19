@@ -31,6 +31,8 @@ enseña para qué sirve cada cosa y qué hay que mirar en la salida.
 16. [OSINT pasivo con InternetDB](#16-osint-pasivo-con-internetdb)
 17. [Lo que esta página no cubre](#17-lo-que-esta-página-no-cubre)
 
+La receta `egress` (salida a terceros denegada) está al final de la 16.
+
 ## 1. El laboratorio
 
 Nada de esta página toca una red ajena. Los targets son tres simuladores
@@ -55,7 +57,7 @@ examples/run-examples.sh
 
 O solo una receta, por el prefijo de su id (`info`, `plugins`, `config`,
 `vault`, `scan` (también corre `scan-pacing`), `triage`, `standards`, `discover`, `probe`, `offline`,
-`audit`, `backup`, `serve`, `api`). La receta `osint` es la única que sale
+`audit`, `backup`, `serve`, `api`, `egress`). La receta `osint` es la única que sale
 a internet y solo corre si la pides por su nombre:
 
 ```bash
@@ -391,6 +393,28 @@ autenticación (`auth_state` 95). `opcua` es high pero con `auth_state`
 60 (el HEL anónimo se acepta siempre, la sesión no se ha probado), así
 que queda en `routine`. Los tres `banner` son `utility`. `auth_state` es
 un factor de riesgo: alto es peor; quick_win pide 90 o más.
+
+`--list` añade un finding por línea, en el orden en que los tomaría un
+atacante automatizado: `quick_win` primero y, dentro de cada cubo, el
+score más alto arriba:
+
+```bash
+elsereno triage --from-file findings.ndjson --list
+```
+
+```text
+quick_win: 2
+strategic: 0
+utility:   3
+routine:   1
+
+quick_win  high       77  slmp        127.0.0.1:5007
+quick_win  high       67  melsoft     127.0.0.1:5007
+utility    low        28  banner      127.0.0.1:5007
+utility    low        28  banner      127.0.0.1:1502
+utility    low        28  banner      127.0.0.1:4840
+routine    high       67  opcua       127.0.0.1:4840
+```
 
 `explain` desglosa el score de un finding factor a factor y lo recalcula:
 
@@ -1038,6 +1062,20 @@ Para reproducir esta receta (la única que sale a internet):
 
 ```bash
 examples/run-examples.sh osint
+```
+
+La receta `egress` hace lo contrario y no sale de loopback: con
+`ELSERENO_EGRESS_ALLOW` vacía, la misma consulta se rechaza antes de
+abrir conexión.
+
+```text
+$ ELSERENO_EGRESS_ALLOW= elsereno scan --input internetdb:192.0.2.10 --scope scope.yaml --no-progress
+elsereno: internetdb: http: Get "https://internetdb.shodan.io/192.0.2.10": egress: destination not on ELSERENO_EGRESS_ALLOW: "internetdb.shodan.io"
+[exit 65]
+```
+
+```bash
+examples/run-examples.sh egress
 ```
 
 ## 17. Lo que esta página no cubre

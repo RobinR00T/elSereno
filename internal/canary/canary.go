@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"local/elsereno/internal/egress"
 )
 
 // Event is a single canary payload. It is sent as JSON to the
@@ -68,7 +70,7 @@ var (
 // (the caller typically ignores this).
 func New(cfg Config) Sender {
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 5 * time.Second}
+		cfg.Client = egress.Guard(&http.Client{Timeout: 5 * time.Second})
 	}
 	return &httpSender{cfg: cfg}
 }

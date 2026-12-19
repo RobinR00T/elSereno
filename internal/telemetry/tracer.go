@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -16,6 +17,8 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
+
+	"local/elsereno/internal/egress"
 )
 
 // ErrUnknownExporter is returned when OTEL_TRACES_EXPORTER is set to
@@ -57,6 +60,9 @@ func InitTracer(ctx context.Context, serviceName, version string) (func(context.
 	var exp sdktrace.SpanExporter
 	switch exporter {
 	case "otlp":
+		if err := checkEgress(otlpEndpoint()); err != nil {
+			return nil, fmt.Errorf("telemetry: otlp: %w", err)
+		}
 		e, err := otlptracegrpc.New(ctx,
 			otlptracegrpc.WithEndpoint(otlpEndpoint()),
 			otlptracegrpc.WithInsecure(),
@@ -112,4 +118,13 @@ func otlpEndpoint() string {
 		return strings.TrimPrefix(strings.TrimPrefix(v, "http://"), "https://")
 	}
 	return "127.0.0.1:4317"
+}
+
+// checkEgress applies ELSERENO_EGRESS_ALLOW to the collector's host.
+func checkEgress(endpoint string) error {
+	host, _, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		host = endpoint
+	}
+	return egress.Check(host)
 }

@@ -115,6 +115,7 @@ fi
 
 if recipe triage "Triage, explain and why"; then
 	run elsereno triage --from-file findings.ndjson
+	run elsereno triage --from-file findings.ndjson --list
 	printf '$ grep slmp findings.ndjson | elsereno explain\n'
 	grep '"protocol":"slmp"' findings.ndjson | elsereno explain 2>&1 || true
 	run elsereno why 127.0.0.1:5007
@@ -198,6 +199,13 @@ fi
 if recipe api "API description"; then
 	printf '$ elsereno api openapi | head -5\n'
 	{ elsereno api openapi || true; } | head -5
+fi
+
+if recipe egress "Deny-by-default egress (nothing leaves loopback)"; then
+	# An empty ELSERENO_EGRESS_ALLOW denies every third-party service:
+	# the InternetDB query is refused before any connection is made.
+	printf '$ ELSERENO_EGRESS_ALLOW= elsereno scan --input internetdb:192.0.2.10 --scope scope.yaml --no-progress\n'
+	ELSERENO_EGRESS_ALLOW='' elsereno scan --input internetdb:192.0.2.10 --scope scope.yaml --no-progress 2>&1 || printf '[exit %s]\n' "$?"
 fi
 
 if recipe osint "Passive OSINT with Shodan InternetDB (queries the internet)"; then

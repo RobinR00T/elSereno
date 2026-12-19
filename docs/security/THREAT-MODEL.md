@@ -7,7 +7,7 @@ request that adds an entry point, a dependency with network or file
 access, a new secret or a new write path updates this file in the same
 PR (checklist item in `.github/pull_request_template.md`).
 
-Last reviewed: 2026-12-19, against `main` at 4ef45b0 plus branch `claude/defenders-2026-12-19` (T-OFF-3 closed, T-OFF-4 added).
+Last reviewed: 2026-12-19, against `main` at 4ef45b0 plus branch `claude/defenders-2026-12-19` (T-OFF-3 closed, T-OFF-4, T-WEB-5 and T-OUT-1 added).
 
 ## 1. Scope and assumptions
 
@@ -61,6 +61,8 @@ exists with a known hole), **open** (designed or documented, not built).
 | T-WEB-1 | A web page in the operator's browser drives the loopback API (E2) | Browser guard: Host check against DNS rebinding (421), cross-origin writes refused (403), non-JSON writes refused (415) (PITF-092) | held | Dev mode has no authentication: any local process can call the API |
 | T-WEB-2 | Unauthenticated reads when bound beyond loopback (E2) | OIDC Bearer JWT (RS*/ES* only, no HS*) for role routes | partial | `/metrics`, `/admin/security` and read-only `GET /api/v1` routes are served without a token even with OIDC (docs/SECURITY.md section 4) |
 | T-WEB-3 | Request floods (E2) | Per-IP and per-token rate limits, full server timeouts, 16 KiB header cap | partial | Behind a same-host reverse proxy every client is loopback and exempt |
+| T-WEB-5 | Password spraying or a tool retrying the same refused call against `serve` (E2), at a rate under the per-IP cap | `AuthFailureGuard` (`internal/web/middleware/authfail.go`): 10 `401`/`403` from one source in 5 minutes gives `429` for the rest of the window, before auth, and one `auth_failure_burst` security event (UTC, source, count, window) on stderr (`authfail_test.go`, `authfail_log_test.go`) | partial | Loopback is counted and reported but not held: behind a same-host proxy the hold belongs in the proxy |
+| T-OUT-1 | The binary or `serve` talks to a destination the operator did not expect (a mistyped sink URL, a compromised config) | Every non-target destination is listed in docs/MANUAL.md section 18; `ELSERENO_EGRESS_ALLOW` makes them deny by default, checked before any dial and on every redirect (`internal/egress`, tests in `egress_test.go`, `httpclient/egress_test.go`, `tracer_egress_test.go`) | partial | Opt-in: unset means no limit. Postgres (`DATABASE_URL`) is not covered; scan traffic is governed by `--scope`, not by this list |
 | T-WEB-4 | Downgraded or non-quantum-safe TLS on `serve` (E2) | `serverTLSConfig` (`internal/web/server.go`): TLS 1.2 floor, Go default key exchanges with X25519MLKEM768 first; `server_tls_test.go` | held | None known |
 | T-SEC-1 | Secrets leak through argv, env or logs | PITF-016, PITF-032, redaction in telemetry | partial | PITF-032 enforcement is documented as not built (docs/SECURITY.md section 6) |
 | T-SEC-2 | Offline attack on a stolen vault file | Argon2id (t=3, 64 MiB, p=4), AES-256-GCM, memguard for the key in memory | held | Passphrase rotation has no guided flow |
@@ -98,3 +100,9 @@ exists with a known hole), **open** (designed or documented, not built).
 Physical access to the operator's host; a malicious operator with a
 valid scope; denial of service against scanned devices caused by the
 operator's own scan rate (documented in `docs/OPERATIONS.md`).
+
+Decoy credentials are not used: elSereno holds no service credentials an
+attacker would harvest and replay against the network, and what it does
+hold sits in the vault, where whoever has the passphrase also sees the
+real ones, so a decoy there would signal nothing. The existing tripwire
+is the canary webhook on a scope violation (`internal/canary`).

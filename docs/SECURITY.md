@@ -252,6 +252,49 @@ Sin las tres flags, serve aborta con un mensaje explícito.
   `web.token_ttl_days` se acepta y nada lo usa, y `token rotate` es
   un stub.
 
+### Ráfagas de autenticación fallida (desde el 19-12-2026)
+
+Los frameworks de pentest multiagente que ya usan atacantes reales
+prueban credenciales expuestas y por defecto a velocidad de máquina, con
+reintentos con patrón y password spraying. El límite por IP (100/min)
+no los ve si van despacio, así que `serve` cuenta aparte las respuestas
+`401` y `403` por origen (`internal/web/middleware/authfail.go`):
+
+- Diez en cinco minutos desde la misma IP (o /64) y esa IP recibe `429`
+  con `Retry-After: 300` el resto de la ventana, antes de llegar a la
+  autenticación: ya no obtiene respuestas de las que aprender, ni con un
+  token bueno.
+- La ráfaga sale una vez por ventana como evento de seguridad propio en
+  stderr (JSON de `telemetry.Logger`): `event=auth_failure_burst`, `at`
+  en UTC, `source`, `count`, `window`, `held`. El origen es la IP, nunca
+  el token, y pasa por `SafeField`.
+- Loopback se cuenta y se avisa (`held: false`) pero no se frena, igual
+  que en el límite por IP: detrás de un proxy en la misma máquina todos
+  son loopback, y el freno va en el proxy.
+- Solo cuentan las respuestas de la autenticación y de los handlers; un
+  `403` del guardián de origen no.
+- `mcp serve` no escucha en red (stdio), así que no aplica.
+
+### Salida a terceros
+
+Todos los destinos que no son targets están en el MANUAL §18 ("Salida a
+terceros"). `ELSERENO_EGRESS_ALLOW` los deniega por defecto
+(`internal/egress`): definida, aunque vacía, solo pasan los hosts de la
+lista y loopback. Cubre las entradas OSINT, los sinks (webhook, Jira,
+GitHub), el canary, el JWKS de OIDC, `tui --watch` y el colector OTLP;
+no cubre Postgres (`DATABASE_URL`, con su política TLS) ni el tráfico a
+targets, que manda `--scope`.
+
+### Credenciales señuelo
+
+No aplican: elSereno no guarda credenciales de servicios que un atacante
+vaya a cosechar y usar contra la red. Lo que guarda (claves de APIs OSINT,
+contraseñas que el operador prueba con `creds-check`) vive cifrado en el
+vault, y quien lo abre con la passphrase ve también las reales, así que
+un señuelo dentro no avisaría de nada. El aviso que sí existe es el
+canary (`internal/canary`): manda un webhook firmado cuando algo intenta
+salir del scope.
+
 ### CSRF y DNS rebinding
 
 `serve` rechaza lo que una página del navegador podría mandarle sin que

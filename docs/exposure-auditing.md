@@ -126,6 +126,34 @@ Basic auth. It fetches a baseline first and only tests when the endpoint
 actually challenges (401/403); it is not a brute-force tool and carries no
 password lists beyond the documented defaults.
 
+## What an automated attacker takes first
+
+Fast multi-agent pentest frameworks now in real attackers' hands go after
+known weaknesses first: services exposed with no authentication, exposed
+or default credentials, and misconfigurations. They do it at machine
+speed and with payloads written per target, so name or hash signatures
+catch little. The defender's answer is to find and close those same
+weaknesses before such a run does. elSereno adds no technique for this;
+these are the checks it already has, mapped to that order:
+
+| What an automated run tries first | elSereno check | Where it lands |
+|---|---|---|
+| A service exposed with no authentication | Every protocol plugin scores `auth_state`; 90-95 means the protocol has none (FINS, SRTP, ATG, SLMP, MELSOFT, Modbus) | `quick_win` when high or critical |
+| Anonymous access to a management interface | `opcua probe-anon`, `vnc probe` (security type None), `s7 probe-protection` (protection level off) | finding, and `quick_win` when high with no auth |
+| Writable state reachable without a login | `opcua probe-write` (reads write-access attributes, writes nothing) | finding |
+| Credentials that travel in clear | `plaintext-check` (TLS handshake only) | finding per cleartext service |
+| Published vendor default credentials | `creds-check http` (offensive build, `--scope` and `--confirm-authorized`) | result per target |
+| A password reused across IT and OT | `creds-check reuse` (offensive build, SSH host key pinned) | result per target |
+
+To work the list in that order, `elsereno triage --from-file
+findings.ndjson --list` prints every finding with `quick_win` (high or
+critical with no authentication) first, then strategic, utility and
+routine, the highest score first inside each bucket.
+
+Not covered: credentials leaked in code, repositories or paste sites
+(that is a secret scanner's job), and identity providers or cloud
+control planes.
+
 ## Standards traceability
 
 Every finding traces to the NIST SP 800-82 Rev. 4 vulnerability it

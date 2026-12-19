@@ -56,3 +56,43 @@ func TestTriageCmd_ReportsAllFourBuckets(t *testing.T) {
 		}
 	}
 }
+
+// TestTriageCmd_ListIsAttackerFirst: --list prints quick_win first (the
+// no-auth high findings an automated attacker takes first), then by
+// bucket and score.
+func TestTriageCmd_ListIsAttackerFirst(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "findings.ndjson")
+	body := strings.Join([]string{
+		`{"address":"10.0.0.6","port":102,"protocol":"s7","severity":"medium","score":50,"factors":{}}`,
+		`{"address":"10.0.0.2","port":502,"protocol":"modbus","severity":"critical","score":85,"factors":{"auth_state":50,"impact_class":80}}`,
+		`{"address":"10.0.0.7","port":9600,"protocol":"fins","severity":"high","score":75,"factors":{"auth_state":95}}`,
+		`{"address":"10.0.0.1","port":502,"protocol":"modbus","severity":"critical","score":95,"factors":{"auth_state":95,"impact_class":80}}`,
+	}, "\n") + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := newTriageCmd()
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetErr(&buf)
+	cmd.SetArgs([]string{"--from-file", path, "--list"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("Execute: %v\n%s", err, buf.String())
+	}
+	var order []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if f := strings.Fields(l); len(f) == 5 {
+			order = append(order, f[0]+" "+f[4])
+		}
+	}
+	want := []string{
+		"quick_win 10.0.0.1:502",
+		"quick_win 10.0.0.7:9600",
+		"strategic 10.0.0.2:502",
+		"routine 10.0.0.6:102",
+	}
+	if strings.Join(order, "|") != strings.Join(want, "|") {
+		t.Fatalf("order = %v, want %v\n%s", order, want, buf.String())
+	}
+}

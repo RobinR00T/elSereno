@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"local/elsereno/internal/egress"
 )
 
 // JWKS-fetch errors.
@@ -50,7 +52,7 @@ func NewJWKSCache(url string, ttl time.Duration) *JWKSCache {
 	return &JWKSCache{
 		URL:    url,
 		TTL:    ttl,
-		Client: &http.Client{Timeout: 5 * time.Second},
+		Client: egress.Guard(&http.Client{Timeout: 5 * time.Second}),
 	}
 }
 

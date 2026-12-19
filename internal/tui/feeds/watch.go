@@ -16,6 +16,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"local/elsereno/internal/core"
+	"local/elsereno/internal/egress"
 	"local/elsereno/internal/tui"
 )
 
@@ -70,7 +71,7 @@ func (w Watch) Run(ctx context.Context, emit func(tea.Msg)) error {
 	}
 	client := w.Client
 	if client == nil {
-		client = http.DefaultClient
+		client = egress.Guard(&http.Client{})
 	}
 	retry := w.RetryInterval
 	if retry == 0 {

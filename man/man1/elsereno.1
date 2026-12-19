@@ -226,7 +226,11 @@ their findings evidence (NIST SP 800\-82 Rev.
 \f[B]\-\-standard \f[R] filters to one framework.
 .TP
 \f[B]triage\f[R]
-Group NDJSON findings into quick\-win / strategic / routine.
+Group NDJSON findings into quick\-win / strategic / utility / routine.
+\f[B]\-\-from\-file \f[R] reads them from a file (default stdin);
+\f[B]\-\-list\f[R] also prints every finding, quick\-win first (high or
+critical with no authentication, what an automated attacker takes
+first), then by bucket and score.
 .TP
 \f[B]tristation\f[R]
 Read\-only Triconex SIS recon over the TriStation protocol (UDP 1502).
@@ -439,6 +443,18 @@ It is in colour when \f[B]COLORTERM\f[R] is \f[I]truecolor\f[R] or
 \f[I]24bit\f[R], \f[B]NO_COLOR\f[R] is unset and \f[B]TERM\f[R] is not
 \f[I]dumb\f[R]; otherwise plain ASCII.
 Off a terminal the help has no logo.
+.TP
+\f[B]ELSERENO_EGRESS_ALLOW\f[R]
+Deny\-by\-default egress to third parties.
+Set, even empty, a request from an OSINT input, an output sink, the
+canary, the OIDC JWKS fetch, \f[B]tui \-\-watch\f[R] or the OTLP
+exporter to a host not on this comma\-separated list fails before it is
+dialled.
+An entry is a host or IP, or \f[I].domain\f[R] for a domain and its
+subdomains; loopback always passes.
+Unset: no limit.
+Scan traffic is governed by \f[B]\-\-scope\f[R], and Postgres is not
+covered.
 .TP
 \f[B]DATABASE_URL\f[R]
 Postgres DSN.

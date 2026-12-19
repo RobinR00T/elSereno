@@ -15,6 +15,7 @@ import (
 	"local/elsereno/internal/netutil"
 	"local/elsereno/internal/repo"
 	"local/elsereno/internal/scanorch"
+	"local/elsereno/internal/telemetry"
 	"local/elsereno/internal/web/auth"
 	"local/elsereno/internal/web/handlers"
 	"local/elsereno/internal/web/httpctx"
@@ -97,6 +98,13 @@ type Options struct {
 	// config.Defaults() Web gets the 100/300 caps, a zero Web (some
 	// tests) no limit. Set it only to inject a limiter in a test.
 	RateLimiter *middleware.RateLimiter
+
+	// AuthFailureGuard throttles failed-auth bursts per source and
+	// raises one security event per burst. Nil (what cmd_serve passes)
+	// -> NewServer builds the default (10 failures in 5 minutes) that
+	// logs each event to stderr as auth_failure_burst. Set it only to
+	// inject a guard in a test.
+	AuthFailureGuard *middleware.AuthFailureGuard
 }
 
 // Server is the wrapped http.Server with the full set of timeouts and
@@ -174,14 +182,7 @@ func NewServer(opts Options) (*Server, error) {
 	mux.Handle("/admin/security", handlers.Security())
 	mux.Handle("/", handlers.Dashboard())
 
-	limiter := opts.RateLimiter
-	if limiter == nil {
-		limiter = middleware.NewRateLimiter(opts.Web.RateLimitPerMinIP, opts.Web.RateLimitPerMinToken)
-	}
-	// The limiter sits inside securityHeaders, so a 429 still carries
-	// the headers, and before the browser guard, so refused requests
-	// count against the caller's budget too.
-	handler := securityHeaders(limiter.Wrap(browserGuard(netutil.IsLoopbackHostPort(opts.Addr), mux)))
+	handler := wrapMiddleware(opts, mux)
 
 	// #nosec G112 -- all timeouts are set explicitly below.
 	s.server = &http.Server{
@@ -194,6 +195,44 @@ func NewServer(opts Options) (*Server, error) {
 		MaxHeaderBytes:    1 << 14, // 16 KiB
 	}
 	return s, nil
+}
+
+// wrapMiddleware puts the request guards around mux. The limiter sits
+// inside securityHeaders, so a 429 still carries the headers, and before
+// the browser guard, so refused requests count against the caller's
+// budget too. The failed-auth guard sits inside the browser guard, so
+// only answers from auth and handlers (401/403) count, not a refused
+// cross-origin call.
+func wrapMiddleware(opts Options, mux http.Handler) http.Handler {
+	limiter := opts.RateLimiter
+	if limiter == nil {
+		limiter = middleware.NewRateLimiter(opts.Web.RateLimitPerMinIP, opts.Web.RateLimitPerMinToken)
+	}
+	authGuard := opts.AuthFailureGuard
+	if authGuard == nil {
+		authGuard = middleware.NewAuthFailureGuard(0, 0, logAuthFailureBurst(telemetry.NewLogger(telemetry.LoggerOptions{})))
+	}
+	return securityHeaders(limiter.Wrap(browserGuard(netutil.IsLoopbackHostPort(opts.Addr), authGuard.Wrap(mux))))
+}
+
+// logAuthFailureBurst writes a failed-auth burst as its own security
+// event: UTC time (the logger's timestamp plus at), source, count and
+// window. The source is an IP or /64, never a token.
+func logAuthFailureBurst(l telemetry.Logger) func(middleware.AuthFailureEvent) {
+	return func(ev middleware.AuthFailureEvent) {
+		held := "false"
+		if ev.Held {
+			held = "true"
+		}
+		l.Warn().
+			Str("event", "auth_failure_burst").
+			Str("at", ev.At.UTC().Format(time.RFC3339)).
+			SafeStr("source", ev.Source).
+			Int("count", ev.Count).
+			Str("window", ev.Window.String()).
+			Str("held", held).
+			Msg("serve: failed-auth burst from one source")
+	}
 }
 
 // serverTLSConfig is the TLS policy of `serve --tls-cert/--tls-key`:

@@ -211,7 +211,11 @@ The default-build subcommand list is below. Run
     to one framework.
 
 **triage**
-:   Group NDJSON findings into quick-win / strategic / routine.
+:   Group NDJSON findings into quick-win / strategic / utility / routine.
+    **--from-file <path>** reads them from a file (default stdin);
+    **--list** also prints every finding, quick-win first (high or
+    critical with no authentication, what an automated attacker takes
+    first), then by bucket and score.
 
 **tristation**
 :   Read-only Triconex SIS recon over the TriStation protocol
@@ -415,6 +419,15 @@ Seven of the 18 write-gated proxies accept the `--allow-file
     **COLORTERM** is *truecolor* or *24bit*, **NO_COLOR** is unset and
     **TERM** is not *dumb*; otherwise plain ASCII. Off a terminal the
     help has no logo.
+
+**ELSERENO_EGRESS_ALLOW**
+:   Deny-by-default egress to third parties. Set, even empty, a request
+    from an OSINT input, an output sink, the canary, the OIDC JWKS
+    fetch, **tui --watch** or the OTLP exporter to a host not on this
+    comma-separated list fails before it is dialled. An entry is a host
+    or IP, or *.domain* for a domain and its subdomains; loopback always
+    passes. Unset: no limit. Scan traffic is governed by **--scope**,
+    and Postgres is not covered.
 
 **DATABASE_URL**
 :   Postgres DSN. Optional; missing → DB-backed panels degrade

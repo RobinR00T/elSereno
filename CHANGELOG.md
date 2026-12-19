@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`triage --list`: attacker-first order.** Prints every finding, one
+  per line, with `quick_win` (high or critical on a service with no
+  authentication, what a fast automated pentest run exploits first)
+  first, then strategic, utility and routine, highest score first in
+  each bucket. `docs/exposure-auditing.md` maps the existing checks
+  (no-auth plugins, `opcua probe-anon`, `vnc probe`, `s7
+  probe-protection`, `opcua probe-write`, `plaintext-check`,
+  `creds-check http` and `reuse`) to that order. No new technique.
+- **`ELSERENO_EGRESS_ALLOW`: deny-by-default egress to third parties.**
+  Set (even empty), it refuses any request from the OSINT inputs, the
+  webhook, Jira and GitHub sinks, the canary, the OIDC JWKS fetch, `tui
+  --watch` and the OTLP exporter to a host not on the list, before the
+  dial and on every redirect; loopback always passes. Unset changes
+  nothing. Package `internal/egress`; recipe `egress`; every outbound
+  destination listed in MANUAL section 18. Postgres and scan traffic are
+  out of its reach (`DATABASE_URL`, `--scope`).
+
 - **`zones rate`: risk by OT zone.** Groups NDJSON findings by the zones
   of a YAML file (CIDRs, longest prefix wins; consequence 1-5; target
   security level 0-4, printed only; tolerable risk 1-25, default 8; and
@@ -129,6 +146,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **`serve` throttles failed-auth bursts per source (T-WEB-5).** Ten
+  `401`/`403` answers to one IP (or IPv6 /64) in five minutes get `429`
+  with `Retry-After: 300` for the rest of the window, before auth, and
+  one `auth_failure_burst` security event on stderr (UTC `at`, `source`,
+  `count`, `window`, `held`). Loopback is counted and reported, not held.
+  Catches password spraying and patterned retries that stay under the
+  per-IP rate limit. `internal/web/middleware/authfail.go`.
 - **SSH host-key pinning for `creds-check reuse` (T-OFF-3 closed).**
   `--ssh-host-key SHA256:<base64>` (as printed by `ssh-keygen -lf`) pins
   the device's host key; another key ends the handshake before the

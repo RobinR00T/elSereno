@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"local/elsereno/internal/core"
+	"local/elsereno/internal/egress"
 	"local/elsereno/internal/standards"
 )
 
@@ -69,7 +70,7 @@ type Sink struct{ cfg Config }
 // New returns a Sink with defaults.
 func New(cfg Config) *Sink {
 	if cfg.Client == nil {
-		cfg.Client = &http.Client{Timeout: 10 * time.Second}
+		cfg.Client = egress.Guard(&http.Client{Timeout: 10 * time.Second})
 	}
 	return &Sink{cfg: cfg}
 }
