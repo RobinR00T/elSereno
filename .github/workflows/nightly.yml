@@ -76,10 +76,31 @@ jobs:
           cache: true
       - name: install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.9.2
-      # Config lives in .gremlins.yaml. Kept report-only for F7
-      # (surface mutation kill-rate without blocking main), F8 will
-      # tighten to `--threshold-efficacy 70`.
-      - run: gremlins unleash ./... | tee mutation-report.txt || true
+      # Kept report-only for F7 (surface mutation kill-rate without
+      # blocking main), F8 will tighten to `--threshold-efficacy 70`.
+      # The whole module is about 5957 mutants, more than half a day on
+      # one runner: since 2026-12-01 every night ended at about 85 of
+      # them with the runner shut down. Each night now mutates a slice
+      # of MUTATION_SLICE packages that moves with the day of the year
+      # (every package within about 19 nights), with two workers and a
+      # 45-minute budget, so the job ends inside timeout-minutes.
+      - name: mutation (a rotating slice of packages, 45 minute budget)
+        env:
+          MUTATION_SLICE: '8'
+          MUTATION_BUDGET_S: '2700'
+        run: |
+          mapfile -t pkgs < <(go list -f '{{.Dir}}' ./...)
+          n=${#pkgs[@]}
+          start=$(( (10#$(date -u +%j) * MUTATION_SLICE) % n ))
+          end=$(( $(date +%s) + MUTATION_BUDGET_S ))
+          : > mutation-report.txt
+          for i in $(seq 0 $(( MUTATION_SLICE - 1 ))); do
+            d=${pkgs[$(( (start + i) % n ))]}
+            left=$(( end - $(date +%s) ))
+            if [ "$left" -le 60 ]; then echo "budget spent before ${d#"$PWD"/}" | tee -a mutation-report.txt; break; fi
+            echo "== ${d#"$PWD"/}" | tee -a mutation-report.txt
+            timeout "${left}s" gremlins unleash --workers 2 "$d" 2>&1 | tee -a mutation-report.txt || true
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gremlins-report

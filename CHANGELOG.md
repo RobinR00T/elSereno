@@ -216,6 +216,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Nightly `mutation` job.** Since 2026-12-01 it ended every night at
+  about 85 of the module's 5957 mutants, with the runner shut down
+  ("The runner has received a shutdown signal", exit 143): the whole
+  module is more than half a day on one runner. Each night now mutates
+  a slice of 8 packages that moves with the day of the year, with two
+  workers and a 45-minute budget, and still uploads the report. It
+  stays report-only.
+
 - **Dashboard buttons did nothing under the CSP.** `serve` sends
   `script-src 'self' 'nonce-…'` without `unsafe-inline`, which blocks
   every `onclick=`/`onchange=`/`onsubmit=` attribute and every `style=`
