@@ -44,8 +44,8 @@ token-budget: 950
 2026-11-08 the last tag is `v2.64.0`, released by CI with cosign keyless,
 SLSA v1 provenance and a public signed GHCR image (PITF-102, PITF-103).
 
-**Counts** (authoritative: `elsereno plugins list`): **35
-protocol plugins** in the default build (2026-10-18); **24 offensive write-gated
+**Counts** (authoritative: `elsereno plugins list`): **38
+protocol plugins** in the default build (2026-12-25); **24 offensive write-gated
 proxies** (incl. the legacy-ICS set finsudp/slmp/gesrtp/codesys/
 redlion, landed 2026-08/09); **7 attack-surface input clients**
 (shodan, censys, fofa, zoomeye, onyphe, binaryedge, internetdb;

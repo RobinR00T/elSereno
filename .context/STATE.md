@@ -1,11 +1,13 @@
 ---
-phase: v2.64.0 released by CI 2026-11-08 (cosign keyless, SLSA v1, public signed GHCR image; snapshot .context/snapshots/v2.64.0-ot-exposure-standards-pacing.md)
+phase: v2.65.0 prepared 2026-12-25, not tagged yet (snapshot .context/snapshots/v2.65.0-mcp-review-evidence.md)
 status: last tag v2.64.0 (2026-11-08, GPG-signed, commit ec37f53), GitHub Release with 45 assets; cosign verify-blob, gh attestation verify, cosign verify of ghcr.io/robinr00t/elsereno:2.64.0 and anonymous pull all pass; install docs point at it
 last-updated: 2026-12-25
 token-budget: 320
 ---
 
 # Current state
+
+**2026-12-25 (branch release/v2.65.0):** v2.65.0 prepared: CHANGELOG `[2.65.0]`, WHATSNEW and cycle snapshot. INSTALL.md and the other install docs stay at v2.64.0 until the release is published and verified (PITF-101). Next: signed tag, then `scripts/release-smoke.sh`; the release image, its Cosign v3 signature and the SLSA attestation are first exercised by that tag.
 
 **2026-12-25 (branch claude/codeql-alerts-06d5af, unreleased):** code scanning review, 31 alerts. Two real (CodeQL 6 and 8): `MemoryStore` sized the runs list from the raw `limit`; `scanorch.MaxScheduleRuns` now caps both stores and the handler (PITF-124). Workflow tokens read-only by default with per-job writes; base images pinned by digest, `benchstat` by version. The digest pin of the release image is only exercised by the next tag. Open: `backup restore --to .` refuses every member (fails closed); `release.yml` takes the `latest` GoReleaser.
 

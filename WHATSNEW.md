@@ -3,7 +3,7 @@
 A short, user-facing summary per version. The full record, with every fix and
 its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
 
-## Unreleased (on `main`, not yet tagged)
+## 2.65.0 (2026-12-25)
 
 **New**
 - **`triage --list`:** every finding in the order an automated attacker
@@ -35,7 +35,10 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
 - Triage now treats a service with no authentication as a quick win
   (`auth_state` 90 or higher). Before, no finding was ever a quick win.
 - Dashboard buttons work under the Content Security Policy.
-- Toolchain go1.26.12 and `golang.org/x/net` 0.64.0.
+- Toolchain go1.26.12 and `golang.org/x/net` 0.65.0.
+- `GET /api/v1/schedules/{id}/runs` returns at most 1000 runs with either scan
+  store; with the in-memory store, a huge `limit` could crash the request or
+  exhaust memory.
 - `serve` over TLS keeps TLS 1.2 as the floor and negotiates post-quantum
   hybrid key exchange (X25519MLKEM768) with modern clients; a test guards it.
 - Security documents for reviewers: a living threat model, a cryptographic
@@ -43,6 +46,9 @@ its pitfall id, is in [CHANGELOG.md](CHANGELOG.md).
   `SECURITY.md`.
 
 **What you need to do**
+- Verify this release with Cosign v3 and `checksums.txt.bundle`; the bare
+  `checksums.txt.sig` is no longer published (v2.6 also needs
+  `--new-bundle-format`).
 - Run the database migrations (00023 and 00024 are new) before starting
   `serve`.
 - Offensive build: pass `--scope` to `creds-check`, `exploit run`,
