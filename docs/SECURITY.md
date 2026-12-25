@@ -430,6 +430,10 @@ cosign verify-blob \
     checksums.txt
 ```
 
+Las releases posteriores a v2.64.0 se firman con Cosign v3: usa Cosign
+v3 para verificarlas (la v2.6 necesita además `--new-bundle-format`).
+Ya no llevan `checksums.txt.sig`, solo el bundle.
+
 Cuando se ejecuta goreleaser localmente (`--skip=sign`),
 el bundle no se genera. Los tags GPG-signed siguen siendo
 el ground truth.

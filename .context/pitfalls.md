@@ -829,3 +829,10 @@ Ver `.context/templates/pitfall.md`.
 **Síntoma**: `creds-check reuse --protocol ssh` mandaba la contraseña con `ssh.InsecureIgnoreHostKey()` y el ack `--insecure-tls` solo existía en la CLI; `exploit run`, `write modbus send`, `proxy listen` y `creds-check` corrían sin `--scope`. Visto el 19-12-2026.
 **Causa**: "sin scope todo pasa" es razonable para leer, no para actuar; y una protección que vive solo en la CLI no protege a quien llama a la librería.
 **Regla**: los movimientos grandes exigen `--scope` (64) y se comprueban en código antes de conectar; la librería rechaza por defecto un canal sin autenticar (`ErrHostKeyUnverified`) y audita el canal de cada intento. Tests: `TestScope_LargeMovesNeedScope`, `TestCheckSSHRefusesUnverifiedHostKey`.
+
+## PITF-123: una actualización de una herramienta de release con los checks en verde
+**Síntoma**: la PR 55 de Dependabot subía cosign-installer de v3 a v4 (Cosign v2 a v3.1.5) con todos los checks en verde, pero la siguiente release habría fallado al firmar: el bloque `cosign-sig` llamaba a `sign-blob --output-signature` sin `--bundle`. Visto el 25-12-2026 al leer el código de Cosign antes de fusionar.
+**Causa**: los checks de una PR no ejecutan `release.yml`, y la ejecución manual pasaba `--skip=docker,sign`, así que la firma solo corría con un tag real.
+**Regla**: una PR que toca una herramienta usada solo en la release (cosign, goreleaser, syft, buildx) no se fusiona por sus checks: se lanza `release.yml` a mano sobre su rama y se mira el paso de firma. Lo que la ejecución manual no cubre (imagen y su firma) se dice.
+**Implementación correcta**: `.github/workflows/release.yml` (`--snapshot --skip=docker` y paso `verify the checksums signature`); `.goreleaser.yml` `signs:` con un solo bloque.
+**Ver**: PITF-102, PITF-121; 25-12-2026.

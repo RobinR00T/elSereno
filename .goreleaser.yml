@@ -346,7 +346,10 @@ signs:
   # bundle packs signature + transparency-log entry + signing
   # certificate in one JSON, letting receivers run
   # `cosign verify-blob --bundle <path> …` without a second
-  # round-trip for the certificate.
+  # round-trip for the certificate. Cosign v3 writes the Sigstore
+  # bundle format and refuses to sign a blob without `--bundle`, so
+  # the bare `checksums.txt.sig` of v2.64.0 and earlier is gone
+  # (PITF-123).
   - cmd: cosign
     artifacts: checksum
     signature: "${artifact}.bundle"
@@ -354,18 +357,6 @@ signs:
       - "sign-blob"
       - "--yes"
       - "--bundle=${signature}"
-      - "${artifact}"
-  # Legacy raw `.sig` for consumers of older cosign releases
-  # (pre-v2) that only read the bare signature. goreleaser keeps
-  # both files in dist/ and uploads both.
-  - id: cosign-sig
-    cmd: cosign
-    artifacts: checksum
-    signature: "${artifact}.sig"
-    args:
-      - "sign-blob"
-      - "--yes"
-      - "--output-signature=${signature}"
       - "${artifact}"
 
 # SLSA L3 provenance generation. Since v1.2 the release
@@ -382,6 +373,7 @@ release:
     ## Supply-chain verification
 
     ```
+    # cosign v3 (cosign v2.6 also needs --new-bundle-format)
     cosign verify-blob \
       --bundle checksums.txt.bundle \
       --certificate-identity-regexp 'https://github.com/{{ .Env.GITHUB_REPOSITORY }}/.*' \

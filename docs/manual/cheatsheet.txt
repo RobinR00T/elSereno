@@ -494,6 +494,7 @@ jq '.components | length' elsereno_1.15.0_linux_amd64.tar.gz.cyclonedx.json
 
 ----- Verificación legacy (releases con CI billing activa) ----
 
+# Cosign v3 (tras v2.64.0, la v2.6 necesita además --new-bundle-format)
 cosign verify-blob --bundle checksums.txt.bundle \
   --certificate-identity-regexp 'https://github.com/RobinR00T/elSereno/.*' \
   --certificate-oidc-issuer     'https://token.actions.githubusercontent.com' \
