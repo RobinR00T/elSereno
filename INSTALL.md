@@ -113,7 +113,10 @@ For air-gapped / paranoid. v2.64.0 (like v2.63.2) ships `checksums.txt` signed w
 cosign keyless (`checksums.txt.bundle`), a CycloneDX SBOM per archive and
 SLSA v1 provenance (v2.64.0 checked 2026-11-08: `cosign verify-blob`, `gh attestation verify` and the image signature all pass). Earlier v2.x releases, v2.63.0
 included, carry no signature (only v1.0.0 and v1.0.1 do). The tag is
-also GPG-signed (`git tag -v v2.64.0`).
+also GPG-signed (`git tag -v v2.64.0`). Releases after v2.64.0 are signed
+with Cosign v3: verify them with Cosign v3 (Cosign v2.6 also needs
+`--new-bundle-format`) and expect no `checksums.txt.sig`. Cosign v3
+verifies v2.64.0 too (file and image, checked 2026-12-25).
 
 ```sh
 # Verify checksum

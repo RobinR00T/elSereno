@@ -173,8 +173,9 @@ Before v1.8.0 releases were produced by `.github/workflows/
 release.yml` on every `v*` tag push. Operators with active
 GitHub Actions billing can still use this flow, it adds:
 
-- **Cosign keyless** signatures on `checksums.txt` (both
-  `.bundle` and legacy `.sig`).
+- **Cosign keyless** signature on `checksums.txt`
+  (`checksums.txt.bundle`, written by Cosign v3; releases up to
+  v2.64.0 also carry a bare `checksums.txt.sig`).
 - **SLSA v1.0 provenance** attestations via
   `actions/attest-build-provenance@v2` (verified with
   `gh attestation verify <artefact>`).
@@ -198,10 +199,23 @@ gh workflow run release.yml --ref v1.8.0 --repo RobinR00T/elSereno
 
 (Requires `workflow: write` on the PAT.)
 
+### Check the signing before a tag
+
+`workflow_dispatch` builds a snapshot, signs its `checksums.txt` and
+verifies the bundle; it publishes no release and no image. Run it after
+any change to `.goreleaser.yml` or to the Cosign version:
+
+```sh
+gh workflow run release.yml --ref main --repo RobinR00T/elSereno
+```
+
+The image signature is only exercised by a real tag.
+
 ### Verification of CI-signed releases
 
 ```sh
-# cosign bundle on checksums
+# cosign bundle on checksums (cosign v3; v2.6 also needs
+# --new-bundle-format for releases after v2.64.0)
 cosign verify-blob \
     --certificate-identity-regexp 'https://github.com/RobinR00T/elSereno/.*' \
     --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \

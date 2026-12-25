@@ -284,6 +284,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Releases are signed with Cosign v3.** The next release carries
+  `checksums.txt.bundle` in the Sigstore bundle format and no longer the
+  bare `checksums.txt.sig`: Cosign v3 refuses to sign a blob without
+  `--bundle`. Verify with Cosign v3 (v2.6 also needs
+  `--new-bundle-format`); published releases are unchanged. A manual run
+  of the release workflow now signs and verifies the snapshot checksums.
 - **Breaking (offensive build):** the large moves listed under Security
   need `--scope`; scripts that ran them without one now exit 64. The
   write and proxy examples in the docs use IP literals, which `--scope`

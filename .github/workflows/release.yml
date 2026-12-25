@@ -27,7 +27,7 @@ jobs:
         with:
           go-version: 'stable'
           cache: true
-      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       - name: install cyclonedx-gomod
         run: go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
@@ -82,16 +82,28 @@ jobs:
           # --snapshot: builds every artifact but publishes nothing
           # (no GitHub release, no ghcr push, no attestation), so the
           # release pipeline can be validated on demand without a tag.
-          # Snapshot also skips docker + sign: a multi-arch manifest list
+          # Snapshot also skips docker: a multi-arch manifest list
           # cannot be exported to the local daemon (only pushed to a
-          # registry), and signing needs the pushed refs, so both are
-          # only exercisable in a real tag release.
+          # registry), so the image and its signature are only
+          # exercisable in a real tag release. checksums.txt IS signed
+          # in a snapshot, so a cosign bump that breaks `signs:` fails
+          # here and not on the tag (PITF-123).
           # The condition is negated on purpose: `cond && '' || 'x'`
           # always yields 'x' because '' is falsy, which made the
           # v2.63.0 tag run a snapshot and publish nothing (PITF-102).
-          args: release --clean ${{ github.ref_type != 'tag' && '--snapshot --skip=docker,sign' || '' }}
+          args: release --clean ${{ github.ref_type != 'tag' && '--snapshot --skip=docker' || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: verify the checksums signature
+        # Same command the release notes give to users.
+        run: |
+          cosign version | grep GitVersion
+          cosign verify-blob \
+            --bundle dist/checksums.txt.bundle \
+            --certificate-identity-regexp "https://github.com/${GITHUB_REPOSITORY}/.*" \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            dist/checksums.txt
 
       # v1.2: drop the slsa-framework/slsa-github-generator
       # reusable workflow (exit-27 bug tracked since v2.0.0 and
