@@ -7,6 +7,8 @@ token-budget: 320
 
 # Current state
 
+**2026-12-25 (branch claude/codeql-alerts-06d5af, unreleased):** code scanning review, 31 alerts. Two real (CodeQL 6 and 8): `MemoryStore` sized the runs list from the raw `limit`; `scanorch.MaxScheduleRuns` now caps both stores and the handler (PITF-124). Workflow tokens read-only by default with per-job writes; base images pinned by digest, `benchstat` by version. The digest pin of the release image is only exercised by the next tag. Open: `backup restore --to .` refuses every member (fails closed); `release.yml` takes the `latest` GoReleaser.
+
 **2026-12-25 (branch ci/cosign-v3, unreleased):** release signing on Cosign v3 (cosign-installer v4.1.4). `signs:` keeps only the bundle; `workflow_dispatch` of `release.yml` signs and verifies the snapshot checksums (PITF-123). The image signature with v3 is only exercised by the next tag: run `scripts/release-smoke.sh` after it.
 
 **2026-12-19 (branch claude/defenders-2026-12-19 from main 4ef45b0, unreleased):** security package. `docs/security/THREAT-MODEL.md`, `CRYPTO-INVENTORY.md`, `METRICS.md`; `serverTLSConfig` (TLS 1.2 floor, X25519MLKEM768 guarded by `internal/web/server_tls_test.go`); `.github/workflows/ai-security-review.yml` advisory (needs the `ANTHROPIC_API_KEY` secret; optional `SECURITY_REVIEW_MODEL` variable); all actions SHA-pinned and CI tools versioned; Dependabot cooldown + Renovate minimumReleaseAge, checked by `scripts/audit.sh` §3 (PITF-121); patch policy in SECURITY.md. Second pass same day: T-OFF-3 closed (`--ssh-host-key`), `--scope` mandatory for offensive large moves (T-OFF-4, PITF-122), evidence coverage + data gaps in exports, `zones rate` (`internal/zones`). Third pass: failed-auth burst guard in `serve` (T-WEB-5, `auth_failure_burst` event), `ELSERENO_EGRESS_ALLOW` deny-by-default egress (`internal/egress`, T-OUT-1), `triage --list` attacker-first. Open: M1 and M7 not measured, the review is advisory until it has a track record.
@@ -178,13 +180,6 @@ DBStore persistence for findings_by_plugin
 (migration 00006). 1 chunk + close: `bd804e7`,
 `0d06755`. Snapshot:
 `.context/snapshots/v1.67.0-findings-by-plugin-db.md`.
-
-**Pre-existing govulncheck failures**: stdlib
-vulndb picked up GO-2026-4971 + GO-2026-4918 on
-go1.26.2 (fixed in 1.26.3). Pre-existing code
-paths only; v1.68 / v1.69 introduce no new
-vulnerable callsites. Operator upgrades Go
-toolchain in CI/build.
 
 **v1.65 + v1.66 cycles (closed, snapshots available)**:
 scan_stats_progress SSE (v1.65) + per-plugin findings

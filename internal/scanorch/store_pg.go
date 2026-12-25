@@ -178,12 +178,7 @@ func (s *DBStore) ListByScheduleBefore(ctx context.Context, scheduleID string, b
 	if scheduleID == "" {
 		return nil, nil
 	}
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 1000 {
-		limit = 1000
-	}
+	limit = clampScheduleRuns(limit)
 	if before.IsZero() {
 		return s.listByScheduleNewest(ctx, scheduleID, limit)
 	}
@@ -212,12 +207,7 @@ func (s *DBStore) ListByScheduleRange(ctx context.Context, scheduleID string, si
 	if scheduleID == "" {
 		return nil, nil
 	}
-	if limit <= 0 {
-		limit = 50
-	}
-	if limit > 1000 {
-		limit = 1000
-	}
+	limit = clampScheduleRuns(limit)
 	sql := "SELECT " + jobColumns +
 		" FROM scan_jobs WHERE triggered_by_schedule_id = $1"
 	args := []any{scheduleID}

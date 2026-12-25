@@ -305,8 +305,9 @@ dockers_v2:
     # an OCI referrer entry so `cosign download sbom ghcr.io/…@digest`
     # returns the CycloneDX tree.
     sbom: true
-    # Extra `docker buildx build` flags. `--pull` makes sure the
-    # distroless base is refreshed every tag; provenance
+    # Extra `docker buildx build` flags. The distroless base is pinned
+    # by digest in Dockerfile.goreleaser and moves with a Dependabot PR,
+    # not with a tag; `--pull` only skips a stale local copy. Provenance
     # attestation captures the build steps + invocation so SLSA
     # level 3 still holds end-to-end once we drop the v1.2 rework
     # of the release workflow.

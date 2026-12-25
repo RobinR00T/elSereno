@@ -33,13 +33,15 @@ on:
     types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   auto-approve:
     if: github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # enable auto-merge
+      pull-requests: write   # approve, label
     steps:
       - name: Fetch Dependabot metadata
         id: meta

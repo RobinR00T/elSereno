@@ -11,7 +11,7 @@ from memory.
 | M2 | Reviewed changes | Share of PRs merged to `main` in the period with a completed `ai-security-review` run | GitHub checks API | 0 % (workflow added 2026-12-19) | 100 % of non-Dependabot PRs |
 | M3 | Threat model freshness | Days since `docs/security/THREAT-MODEL.md` last changed, compared with the last PR that added an entry point | `git log -1 --format=%cs -- docs/security/THREAT-MODEL.md` | 0 days | Never older than the newest entry point |
 | M4 | Pinned actions | Share of `uses:` lines pinned to a full commit SHA | `scripts/audit.sh` section 3 | 71 of 71 (100 %); 0 of 69 before 2026-12-19 | 100 %, enforced |
-| M5 | Pinned CI tools | Share of `go install` lines in workflows with a fixed version | `grep -n 'go install' .github/workflows/*.yml` | All but one (`benchstat`, benchmarks only) | All that publish tags |
+| M5 | Pinned CI tools | Share of `go install` lines in workflows with a fixed version | `grep -n 'go install' .github/workflows/*.yml` | All | All |
 | M6 | Crypto inventory coverage | Crypto imports found by the search in CRYPTO-INVENTORY.md that appear in the inventory | That search | 15 of 15 import paths (non-test) | 100 % |
 | M7 | Fuzz coverage of parsers | Protocol plugins with at least one fuzz target, over plugins registered | `go test -list 'Fuzz' ./internal/protocols/...` against the plugin registry | Not measured yet | Every plugin that parses device bytes |
 

@@ -23,7 +23,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write   # so SARIF-class tools can upload
 
 concurrency:
   group: audit-${{ github.ref }}

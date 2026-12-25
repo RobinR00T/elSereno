@@ -6,9 +6,10 @@
 # that carries both the toolchain Go version AND a patched Alpine
 # userland (the 1.26 patches moved off Alpine 3.22, whose newest 1.26
 # tag is only 1.26.0).
-ARG GO_VERSION=1.26.12
-ARG ALPINE_VERSION=3.24
-FROM golang:${GO_VERSION}-alpine${ALPINE_VERSION} AS builder
+# Tag and digest are literal, not build args: with a digest present
+# docker ignores the tag, so an overridden arg would change nothing. The
+# digest is the multi-arch index; bump both together (Dependabot does).
+FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS builder
 
 WORKDIR /src
 
@@ -29,7 +30,7 @@ RUN go build -trimpath -buildvcs=false \
     -o /out/elsereno ./cmd/elsereno
 
 # Runtime, distroless nonroot.
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=builder /out/elsereno /usr/local/bin/elsereno
 USER nonroot:nonroot
 EXPOSE 8787
