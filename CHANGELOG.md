@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.65.0] - 2026-12-25
+
 ### Added
 
 - **`triage --list`: attacker-first order.** Prints every finding, one
@@ -101,7 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   low, unconfirmed finding.
 - **`elsereno mcp serve`: findings for an AI assistant over MCP.** A
   Model Context Protocol server on stdin/stdout (Go SDK
-  `github.com/modelcontextprotocol/go-sdk` v1.9.0, new dependency) with
+  `github.com/modelcontextprotocol/go-sdk` v1.9.1, new dependency) with
   six read-only tools (`list_findings`, `get_finding`, `explain_score`,
   `triage`, `standards_for`, `posture`) and `propose_finding_status`.
   No tool contacts a device, runs a scan or reaches the offensive build.
@@ -172,8 +174,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   threats with control, status and gap), `CRYPTO-INVENTORY.md` (every
   crypto import, its quantum risk and what moves first) and
   `METRICS.md` (seven metrics with definition, source and baseline).
-  New open gap recorded: `creds-check reuse --protocol ssh` (offensive
-  build) sends the tested password with `ssh.InsecureIgnoreHostKey()`.
 - **`serve` pins its TLS policy and guards post-quantum key exchange.**
   `serverTLSConfig` sets TLS 1.2 as the floor and leaves the Go default
   groups, X25519MLKEM768 first; `internal/web/server_tls_test.go` fails
@@ -201,18 +201,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   within 24 hours, exploited or reachable within 7 days, priority by
   EPSS and SSVC next to CVSS, a fix counts once verified on `main` and
   in the release.
-- **Toolchain go1.26.12** (was go1.26.11) and **golang.org/x/net 0.64.0**
-  (was 0.62.0) for five advisories govulncheck reaches from `serve` and
+- **Toolchain go1.26.12** (was go1.26.10) and **golang.org/x/net 0.65.0**
+  (was 0.62.0; the fixes are in 0.64.0) for five advisories govulncheck reaches from `serve` and
   the scanner: GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051
   and GO-2026-7052 (CPU and memory exhaustion in `net/http` and
   `mime/multipart` parsing, IDNA processing and trailers, and an HTTP/2
   proxy connection pooled under the wrong authority). go.mod and the
   Dockerfile builder image (`golang:1.26.12-alpine3.24`). The x/net
   update raises x/crypto, x/sync, x/sys, x/term and x/text with it.
-- **Toolchain go1.26.11** (was go1.26.10) for GO-2026-6859, a header race
-  in `http.MaxBytesReader` that can crash the HTTP/1 server; `serve`
-  reaches it, and the new review `POST` uses `MaxBytesReader`. go.mod
-  and the Dockerfile builder image (`golang:1.26.11-alpine3.24`).
+- **GO-2026-6859** is fixed by the same toolchain (first in go1.26.11):
+  a header race in `http.MaxBytesReader` that can crash the HTTP/1
+  server; `serve` reaches it, and the new review `POST` uses
+  `MaxBytesReader`.
 
 ### Fixed
 
@@ -319,6 +319,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `triage.BucketFindings` like `triage`, the API and the dashboard.
   Bucket counts change: the EXAMPLES scan goes from 0/0/3/3 to 2/0/3/1.
 
+- **Dependencies.** pgx 5.13.0, goose 3.30.2, OpenTelemetry 1.48.0,
+  validator 10.30.6, bubbletea 1.3.11, lipgloss 1.1.1 and
+  golang.org/x/crypto 0.62.0, with their indirect updates.
 - **Dependabot ignores `github.com/charmbracelet/x/exp/teatest`.** The
   module exists only as a pseudo-version of the `charmbracelet/x`
   monorepo; Dependabot mapped it to the root tag `v0.1.0`, which does
