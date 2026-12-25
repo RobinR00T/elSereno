@@ -10,15 +10,18 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# Read-only by default; the release job names what it writes.
 permissions:
-  contents: write
-  id-token: write
-  packages: write
-  attestations: write   # v1.2: actions/attest-build-provenance@v4
+  contents: read
 
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write       # the GitHub Release and its assets
+      id-token: write       # keyless signing (cosign, provenance)
+      packages: write       # the image on ghcr.io
+      attestations: write   # v1.2: actions/attest-build-provenance@v4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

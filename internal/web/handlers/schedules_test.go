@@ -984,6 +984,56 @@ func TestListScheduleRuns_Happy(t *testing.T) {
 	}
 }
 
+// TestListScheduleRuns_LimitCapped: ?limit= is capped at 1000, as the
+// API documents. The memory store sized its result from the raw value,
+// so a huge limit panicked or exhausted memory; and next_before was
+// computed against the raw value, so a capped page read as the last one.
+func TestListScheduleRuns_LimitCapped(t *testing.T) {
+	store := scanorch.NewMemoryScheduleStore()
+	scanStore := scanorch.NewMemoryStore()
+	sched, err := store.Create(t.Context(), scanorch.CreateScheduleRequest{
+		Name:            "capped",
+		Template:        scanorch.SubmitRequest{Input: "stdin"},
+		IntervalSeconds: 60,
+	}, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range scanorch.MaxScheduleRuns + 1 {
+		if _, err := scanStore.SubmitFromSchedule(t.Context(), sched.Template, "alice", sched.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	router := newSchedRouterWithScan(store, scanStore)
+	for _, query := range []string{
+		"limit=5000",
+		"limit=4611686018427387904",
+		"limit=4611686018427387904&since=2000-01-01T00:00:00Z",
+	} {
+		rr := httptest.NewRecorder()
+		router.ServeHTTP(rr, httptest.NewRequestWithContext(t.Context(), http.MethodGet,
+			"/api/v1/schedules/"+sched.ID+"/runs?"+query, nil))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", query, rr.Code)
+		}
+		var page struct {
+			Data struct {
+				Items      []scanorch.Job `json:"items"`
+				NextBefore string         `json:"next_before"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &page); err != nil {
+			t.Fatal(err)
+		}
+		if len(page.Data.Items) != scanorch.MaxScheduleRuns {
+			t.Errorf("%s: items = %d, want %d", query, len(page.Data.Items), scanorch.MaxScheduleRuns)
+		}
+		if page.Data.NextBefore == "" {
+			t.Errorf("%s: next_before missing on a full page", query)
+		}
+	}
+}
+
 // TestListScheduleRuns_Pagination (v2.0+): full-page request
 // returns next_before; using that cursor returns the next page;
 // final page omits next_before.

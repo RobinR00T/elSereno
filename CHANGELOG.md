@@ -216,6 +216,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`GET /api/v1/schedules/{id}/runs` ignored its documented cap.**
+  With `--scan-store=memory`, `limit` went unbounded into the size of
+  the result: a huge value made the request panic, and a smaller one
+  could exhaust the process memory (viewer role with OIDC, any local
+  process in dev mode). Both stores now share one cap of 1000. With
+  `--scan-store=db`, a `limit` over 1000 returned 1000 runs without
+  `next_before`, so a paginating client stopped early; it now gets the
+  cursor.
+
 - **Nightly `mutation` job.** Since 2026-12-01 it ended every night at
   about 85 of the module's 5957 mutants, with the runner shut down
   ("The runner has received a shutdown signal", exit 143): the whole
@@ -283,6 +292,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MaxRetries` as no retry.
 
 ### Changed
+
+- **Narrower CI tokens and pinned images.** Workflows are read-only by
+  default and each job names what it writes; `audit` no longer holds
+  `security-events: write`, which it never used. Base images are pinned
+  by digest in `Dockerfile` and `Dockerfile.goreleaser`, and `benchstat`
+  by version. The `GO_VERSION` and `ALPINE_VERSION` build args of
+  `Dockerfile` are gone: with a digest they would change nothing.
 
 - **Releases are signed with Cosign v3.** The next release carries
   `checksums.txt.bundle` in the Sigstore bundle format and no longer the

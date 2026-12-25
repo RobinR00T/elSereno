@@ -885,7 +885,9 @@ func parseStatsDays(r *http.Request) (int, error) {
 	return n, nil
 }
 
-// parseRunsLimit validates ?limit=. Empty → default 50.
+// parseRunsLimit validates ?limit=. Empty → default 50. Capped at
+// scanorch.MaxScheduleRuns, the cap the stores apply: buildRunsResponse
+// compares the page length with this value to decide on next_before.
 func parseRunsLimit(r *http.Request) (int, error) {
 	raw := r.URL.Query().Get("limit")
 	if raw == "" {
@@ -898,7 +900,7 @@ func parseRunsLimit(r *http.Request) (int, error) {
 	if n <= 0 {
 		return 50, nil
 	}
-	return n, nil
+	return min(n, scanorch.MaxScheduleRuns), nil
 }
 
 // parseRunsBefore validates ?before= (RFC3339). Empty → zero

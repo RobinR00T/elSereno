@@ -10,7 +10,7 @@
 #
 # Compared on major.minor:
 #   - go.mod           `go X.Y.Z`         (the module's minimum Go)
-#   - Dockerfile       `ARG GO_VERSION=`  (the builder image Go)
+#   - Dockerfile       `FROM golang:X.Y.Z-`  (the builder image Go)
 #   - ci.yml matrix    the explicit `go:` include entry (not 'stable')
 #   - devcontainer     `devcontainers/go:X.Y-...` image tag
 #
@@ -30,7 +30,7 @@ mm() { cut -d. -f1,2; }
 gomod=$(grep -E '^go [0-9]' go.mod | awk '{print $2}' || true)
 gomod_mm=$(printf '%s' "$gomod" | mm)
 
-docker=$(grep -E '^ARG GO_VERSION=' Dockerfile | head -1 | cut -d= -f2 || true)
+docker=$(grep -Eo '^FROM golang:[0-9][0-9.]*' Dockerfile | head -1 | cut -d: -f2 || true)
 docker_mm=$(printf '%s' "$docker" | mm)
 
 # The minimum-Go matrix entry is the include that pins an explicit
@@ -47,7 +47,7 @@ if [ -z "$gomod" ] || [ -z "$docker" ] || [ -z "$ci" ] || [ -z "$devc" ]; then
 	exit 2
 fi
 if [ "$gomod_mm" != "$docker_mm" ]; then
-	echo "DRIFT: go.mod go $gomod_mm != Dockerfile GO_VERSION $docker_mm ($docker)" >&2
+	echo "DRIFT: go.mod go $gomod_mm != Dockerfile builder image Go $docker_mm ($docker)" >&2
 	fail=1
 fi
 if [ "$gomod_mm" != "$ci_mm" ]; then
@@ -59,7 +59,7 @@ if [ "$gomod_mm" != "$devc_mm" ]; then
 	fail=1
 fi
 if [ "$fail" -ne 0 ]; then
-	echo "Go version drift: keep go.mod, Dockerfile GO_VERSION, the ci.yml minimum matrix entry and the dev container image on the same major.minor." >&2
+	echo "Go version drift: keep go.mod, the Dockerfile builder image, the ci.yml minimum matrix entry and the dev container image on the same major.minor." >&2
 	exit 1
 fi
 echo "go version sync OK: go.mod=$gomod, Dockerfile=$docker, ci-min=$ci, devcontainer=$devc (all $gomod_mm)"

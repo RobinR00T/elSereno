@@ -167,6 +167,19 @@ var (
 	ErrJobAlreadyTerminal = errors.New("scanorch: job is already in a terminal state")
 )
 
+// MaxScheduleRuns caps how many runs of one schedule a single list call
+// returns, in every Store (the limit GET /schedules/{id}/runs documents).
+const MaxScheduleRuns = 1000
+
+// clampScheduleRuns bounds a requested limit to [1, MaxScheduleRuns];
+// 0 or less is 50.
+func clampScheduleRuns(limit int) int {
+	if limit <= 0 {
+		return 50
+	}
+	return min(limit, MaxScheduleRuns)
+}
+
 // Store is the persistence interface. The v1.58 chunk-1 in-
 // memory implementation lives in store_memory.go; future cycles
 // add a DB-backed Store.
@@ -584,12 +597,11 @@ func truncateToBucket(t time.Time, bucket string) time.Time {
 // ListBySchedule). Otherwise only jobs with CreatedAt < before
 // are returned. Same newest-first ordering, same limit clamping.
 func (s *MemoryStore) ListByScheduleBefore(_ context.Context, scheduleID string, before time.Time, limit int) ([]Job, error) {
-	if limit <= 0 {
-		limit = 50
-	}
+	limit = clampScheduleRuns(limit)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make([]Job, 0, limit)
+	// Not sized from limit: it comes from the query string.
+	out := []Job{}
 	for i := len(s.order) - 1; i >= 0 && len(out) < limit; i-- {
 		job, ok := s.jobs[s.order[i]]
 		if !ok {
@@ -609,12 +621,11 @@ func (s *MemoryStore) ListByScheduleBefore(_ context.Context, scheduleID string,
 // ListByScheduleRange (v2.45+) filters jobs by an inclusive
 // [since, until] window. Newest-first ordering preserved.
 func (s *MemoryStore) ListByScheduleRange(_ context.Context, scheduleID string, since, until time.Time, limit int) ([]Job, error) {
-	if limit <= 0 {
-		limit = 50
-	}
+	limit = clampScheduleRuns(limit)
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	out := make([]Job, 0, limit)
+	// Not sized from limit: it comes from the query string.
+	out := []Job{}
 	for i := len(s.order) - 1; i >= 0 && len(out) < limit; i-- {
 		job, ok := s.jobs[s.order[i]]
 		if !ok {

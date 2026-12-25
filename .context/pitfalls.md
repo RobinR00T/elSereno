@@ -836,3 +836,10 @@ Ver `.context/templates/pitfall.md`.
 **Regla**: una PR que toca una herramienta usada solo en la release (cosign, goreleaser, syft, buildx) no se fusiona por sus checks: se lanza `release.yml` a mano sobre su rama y se mira el paso de firma. Lo que la ejecución manual no cubre (imagen y su firma) se dice.
 **Implementación correcta**: `.github/workflows/release.yml` (`--snapshot --skip=docker` y paso `verify the checksums signature`); `.goreleaser.yml` `signs:` con un solo bloque.
 **Ver**: PITF-102, PITF-121; 25-12-2026.
+
+## PITF-124: un tope documentado que solo aplicaba uno de los dos almacenes
+**Síntoma**: `GET /api/v1/schedules/{id}/runs?limit=4611686018427387904` con `--scan-store=memory` acababa en `panic: makeslice: cap out of range`, y un valor menor podía agotar la memoria. Con Postgres, `limit=5000` devolvía 1000 filas sin `next_before` y el cliente creía haber llegado al final. Visto el 25-12-2026 al revisar las alertas 6 y 8 de CodeQL.
+**Causa**: el tope de 1000 estaba escrito a mano en `DBStore`, faltaba en `MemoryStore`, y el handler comparaba el tamaño de la página con el `limit` pedido, no con el aplicado.
+**Regla**: un tope vive en una constante que usan todas las implementaciones de la interfaz y el handler que decide la paginación. Nunca se dimensiona un slice con un número que viene de la petición.
+**Implementación correcta**: `scanorch.MaxScheduleRuns` y `clampScheduleRuns`; `parseRunsLimit`; `TestListScheduleRuns_LimitCapped`.
+**Ver**: PITF-030, PITF-040, PITF-041.

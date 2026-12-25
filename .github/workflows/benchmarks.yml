@@ -34,7 +34,9 @@ jobs:
           go-version: 'stable'
           cache: true
       - name: install benchstat
-        run: go install golang.org/x/perf/cmd/benchstat@latest
+        # golang.org/x/perf publishes no tags: a pseudo-version, bumped
+        # by hand.
+        run: go install golang.org/x/perf/cmd/benchstat@v0.0.0-20261209194708-331cfee220ce
       - name: current vs baseline
         id: stat
         run: |
