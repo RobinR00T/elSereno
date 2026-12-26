@@ -1,13 +1,13 @@
 ---
-phase: v2.65.0 prepared 2026-12-25, not tagged yet (snapshot .context/snapshots/v2.65.0-mcp-review-evidence.md)
-status: last tag v2.64.0 (2026-11-08, GPG-signed, commit ec37f53), GitHub Release with 45 assets; cosign verify-blob, gh attestation verify, cosign verify of ghcr.io/robinr00t/elsereno:2.64.0 and anonymous pull all pass; install docs point at it
+phase: v2.65.0 released by CI 2026-12-25 (Cosign v3 keyless, SLSA v1, public signed GHCR image; snapshot .context/snapshots/v2.65.0-mcp-review-evidence.md)
+status: last tag v2.65.0 (2026-12-25, GPG-signed, commit 869db2e), GitHub Release with 44 assets; cosign verify-blob, gh attestation verify (tar.gz), cosign verify of ghcr.io/robinr00t/elsereno:2.65.0 and anonymous pull all pass; install docs point at it
 last-updated: 2026-12-25
 token-budget: 320
 ---
 
 # Current state
 
-**2026-12-25 (branch release/v2.65.0):** v2.65.0 prepared: CHANGELOG `[2.65.0]`, WHATSNEW and cycle snapshot. INSTALL.md and the other install docs stay at v2.64.0 until the release is published and verified (PITF-101). Next: signed tag, then `scripts/release-smoke.sh`; the release image, its Cosign v3 signature and the SLSA attestation are first exercised by that tag.
+**2026-12-25 (v2.65.0 released):** published by the tag workflow and verified; install docs moved to it. First tag with Cosign v3 and digest-pinned images: signature, image (amd64, arm64) and attestation pass. `scripts/release-smoke.sh` asked for the image tag with `v` and stopped there; fixed. README and manual ran the binary from a directory the archive does not have; fixed. The deb, rpm and apk have no attestation (as in v2.64.0), only the signed `checksums.txt`.
 
 **2026-12-25 (branch claude/codeql-alerts-06d5af, unreleased):** code scanning review, 31 alerts. Two real (CodeQL 6 and 8): `MemoryStore` sized the runs list from the raw `limit`; `scanorch.MaxScheduleRuns` now caps both stores and the handler (PITF-124). Workflow tokens read-only by default with per-job writes; base images pinned by digest, `benchstat` by version. The digest pin of the release image is only exercised by the next tag. Open: `backup restore --to .` refuses every member (fails closed); `release.yml` takes the `latest` GoReleaser.
 

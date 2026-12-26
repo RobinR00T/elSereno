@@ -53,7 +53,8 @@ pass "checksums.txt signature verified against Sigstore transparency log"
 
 echo
 echo "== GHCR image =="
-IMAGE="ghcr.io/${LOWER_REPO}:${TAG}"
+# goreleaser tags the image and stamps the binary with the version, no `v`.
+IMAGE="ghcr.io/${LOWER_REPO}:${TAG#v}"
 docker pull --quiet "$IMAGE" >/dev/null 2>&1 || fail "docker pull $IMAGE"
 pass "pulled $IMAGE"
 
@@ -81,7 +82,7 @@ echo
 echo "== runtime smoke =="
 VERSION_OUT=$(docker run --rm "$IMAGE" version 2>&1 | head -1)
 case "$VERSION_OUT" in
-    "elsereno $TAG"*) pass "image prints 'elsereno $TAG'" ;;
+    "elsereno ${TAG#v}"*) pass "image prints 'elsereno ${TAG#v}'" ;;
     *)                fail "unexpected version output: $VERSION_OUT" ;;
 esac
 
