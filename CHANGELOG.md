@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **README and manual quick install ran a path that does not exist.** The
+  archive unpacks `elsereno` and `elsereno-offensive` into the current
+  directory, not into `elsereno_<version>_<os>_<arch>/`.
+- **`scripts/release-smoke.sh` looked for an image that does not exist.**
+  It asked GHCR for `:vX.Y.Z` and expected `version` to print the `v`;
+  release images and binaries use the version without it, so the script
+  stopped at the pull.
+
+### Documentation
+
+- Install docs, README, manuals and ROADMAP point at v2.65.0. INSTALL.md
+  says that the deb, rpm and apk packages are covered by the signed
+  `checksums.txt`, not by an attestation of their own.
+
 ## [2.65.0] - 2026-12-25
 
 ### Added

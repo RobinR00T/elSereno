@@ -152,8 +152,8 @@ curl -fLO https://github.com/RobinR00T/elSereno/releases/download/vX.Y.Z/checksu
 curl -fLO https://github.com/RobinR00T/elSereno/releases/download/vX.Y.Z/elsereno_X.Y.Z_darwin_arm64.tar.gz
 shasum -a 256 -c checksums.txt
 tar -xzf elsereno_X.Y.Z_darwin_arm64.tar.gz
-./elsereno_X.Y.Z_darwin_arm64/elsereno version
-./elsereno_X.Y.Z_darwin_arm64/elsereno plugins list | wc -l   # expect 17
+./elsereno version
+./elsereno plugins list | wc -l   # expect 38 (v2.65.0)
 ```
 
 ### 5. Operator hygiene

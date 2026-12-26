@@ -58,13 +58,13 @@ able to open every portal in the neighbourhood.
 
 ## Quick install (signed release)
 
-Latest release: **[v2.64.0](https://github.com/RobinR00T/elSereno/releases/tag/v2.64.0)**
-(2026-11-08): pacing profiles for `scan` and `discover`, new OT exposure
-probes and standards mappings. What changed in each version, in short:
+Latest release: **[v2.65.0](https://github.com/RobinR00T/elSereno/releases/tag/v2.65.0)**
+(2026-12-25): findings for an AI assistant over MCP, a review queue with
+exploitability evidence, SARIF output and security hardening. What changed in each version, in short:
 [`WHATSNEW.md`](WHATSNEW.md); every detail: [`CHANGELOG.md`](CHANGELOG.md).
 
 ```sh
-VERSION=2.64.0
+VERSION=2.65.0
 OS=darwin       # or linux
 ARCH=arm64      # or amd64
 BASE="https://github.com/RobinR00T/elSereno/releases/download/v${VERSION}"
@@ -79,8 +79,8 @@ shasum -a 256 -c checksums.txt --ignore-missing
 tar xzf "elsereno_${VERSION}_${OS}_${ARCH}.tar.gz"
 
 # Two binaries bundled: elsereno (read-only) + elsereno-offensive
-./elsereno_${VERSION}_${OS}_${ARCH}/elsereno version
-./elsereno_${VERSION}_${OS}_${ARCH}/elsereno plugins list | wc -l   # 37
+./elsereno version
+./elsereno plugins list | wc -l   # 38
 ```
 
 **Verify the GPG-signed tag** (canonical provenance for v1.8+):
@@ -91,7 +91,7 @@ curl -fL https://github.com/RobinR00T.gpg | gpg --import
 
 # Clone + verify
 git clone https://github.com/RobinR00T/elSereno.git && cd elSereno
-git tag -v v2.64.0
+git tag -v v2.65.0
 # → "Good signature from Daniel Solís Agea <daniel.solis@zynap.com>"
 ```
 

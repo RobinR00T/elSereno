@@ -14,8 +14,8 @@
 > (gopacket + CAP_NET_RAW); OPC UA HTTPS *write* path (only the
 > read-only fingerprint shipped).
 
-> **Update 2026-12-18:** the snapshot below is from 2026-04-29. The latest
-> published release is now **v2.64.0** (2026-11-08); see
+> **Update 2026-12-25:** the snapshot below is from 2026-04-29. The latest
+> published release is now **v2.65.0** (2026-12-25); see
 > [`WHATSNEW.md`](WHATSNEW.md) for what changed since.
 
 State as of **2026-04-29**. **v1.15.0 is the latest published
